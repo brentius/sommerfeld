@@ -1,0 +1,17 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+[package]
+name = "sommerfeld-io"
+description = "Imports (.nec) and exports (Touchstone, CSV, NEC deck, JSON)"
+license = "MPL-2.0"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+
+[lints]
+workspace = true

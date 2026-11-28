@@ -1,0 +1,23 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+[package]
+name = "sommerfeld-cli"
+description = "The sommerfeld command-line tool"
+license = "GPL-3.0-or-later"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "sommerfeld"
+path = "src/main.rs"
+
+[dependencies]
+clap.workspace = true
+sommerfeld-nec2.workspace = true
+
+[lints]
+workspace = true

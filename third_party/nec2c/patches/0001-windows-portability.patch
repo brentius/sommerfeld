@@ -1,0 +1,57 @@
+--- a/nec2c.h
++++ b/nec2c.h
+@@ -12,7 +12,9 @@
+ #include <errno.h>
+ #include <time.h>
+ #include <sys/types.h>
++#ifndef _WIN32 /* SOMMERFELD-PATCH 0001: no sys/times.h on Windows */
+ #include <sys/times.h>
++#endif
+ 
+ #ifndef	TRUE
+ #define	TRUE	1
+--- a/misc.c
++++ b/misc.c
+@@ -77,6 +77,10 @@ void abort_on_error( int why )
+ /* Returns process time (user+system) BUT in _msec_ */
+ void secnds( double *x)
+ {
++#ifdef _WIN32 /* SOMMERFELD-PATCH 0001: no times()/sysconf() on Windows */
++  *x = 1000.0 * (double)clock() / (double)CLOCKS_PER_SEC;
++  return;
++#else
+   struct tms buffer;
+   double clk_tck;
+ 
+@@ -85,6 +89,7 @@ void secnds( double *x)
+   *x = 1000.0 * (double)(buffer.tms_utime + buffer.tms_stime) / clk_tck;
+ 
+   return;
++#endif
+ }
+ 
+ /*------------------------------------------------------------------------*/
+--- a/main.c
++++ b/main.c
+@@ -80,6 +80,13 @@ int main( int argc, char **argv )
+   int option;
+ 
+   /*** signal handler related code ***/
++#ifdef _WIN32 /* SOMMERFELD-PATCH 0001: no sigaction() on Windows */
++  signal( SIGINT,  sig_handler );
++  signal( SIGSEGV, sig_handler );
++  signal( SIGFPE,  sig_handler );
++  signal( SIGTERM, sig_handler );
++  signal( SIGABRT, sig_handler );
++#else
+   /* new and old actions for sigaction() */
+   struct sigaction sa_new, sa_old;
+ 
+@@ -95,6 +102,7 @@ int main( int argc, char **argv )
+   sigaction( SIGFPE,  &sa_new, 0 );
+   sigaction( SIGTERM, &sa_new, 0 );
+   sigaction( SIGABRT, &sa_new, 0 );
++#endif
+ 
+   /*** command line arguments handler ***/
+   if( argc == 1 )

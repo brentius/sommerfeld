@@ -1,0 +1,34 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+version = 1
+
+# Vendored nec2c (https://github.com/KJ7LNW/nec2c, tag v1.3.3). Upstream ships
+# the GPL-3.0 text in COPYING without a version notice; its README calls nec2c
+# public domain. Sommerfeld treats it as GPL-3.0-or-later. Files Sommerfeld
+# adds there carry their own SPDX headers, which take precedence.
+[[annotations]]
+path = "third_party/nec2c/**"
+precedence = "closest"
+SPDX-FileCopyrightText = [
+  "1980 Lawrence Livermore National Laboratory (NEC-2)",
+  "2003-2013 Neoklis Kyriazis, 5B4AZ (nec2c)",
+  "nec2c contributors",
+]
+SPDX-License-Identifier = "GPL-3.0-or-later"
+
+# Project metadata and configuration files without room for a header.
+[[annotations]]
+path = [
+  "README.md",
+  "AGENTS.md",
+  "CLAUDE.md",
+  ".gitignore",
+  ".gitattributes",
+  ".claude/settings.json",
+  "Cargo.lock",
+  "docs/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
+SPDX-License-Identifier = "MPL-2.0"

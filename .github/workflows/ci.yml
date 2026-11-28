@@ -1,0 +1,90 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  lint:
+    name: Format, clippy, licences
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # rustup reads rust-toolchain.toml and installs the pinned toolchain.
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - uses: EmbarkStudios/cargo-deny-action@v2
+      - uses: fsfe/reuse-action@v5
+      - name: Vendored nec2c is upstream plus documented patches
+        run: bash scripts/check-nec2c-patches.sh
+
+  nec2c:
+    # M0: nec2c builds on all three operating systems, and the Rust side can
+    # run it. Each runner also records the subprocess latency spike.
+    name: nec2c and tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build nec2c (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c
+
+      # MSVC cannot compile nec2c's C99 complex arithmetic, so Windows builds
+      # it with MinGW-w64 gcc, statically linked.
+      - name: Set up MinGW-w64 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - name: Build nec2c (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c CC=gcc
+
+      - name: Smoke-test nec2c
+        shell: bash
+        run: |
+          bin=target/nec2c/nec2c; [ -f "$bin.exe" ] && bin="$bin.exe"
+          "$bin" -v
+          cd third_party/nec2c/Input
+          "../../../$bin" -i EX1.nec -o "$RUNNER_TEMP/ex1.out"
+          grep -q "ANTENNA INPUT PARAMETERS" "$RUNNER_TEMP/ex1.out"
+
+      - run: cargo test --workspace
+        env:
+          SOMMERFELD_REQUIRE_NEC2C: "1"
+      - run: cargo run --release -p sommerfeld-cli -- engines
+
+      - name: Latency spike
+        shell: bash
+        run: |
+          cargo run --release -p sommerfeld-nec2 --example m0_latency -- 15 \
+            | tee "m0-latency-${{ runner.os }}.md" >> "$GITHUB_STEP_SUMMARY"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: nec2c-${{ runner.os }}-${{ runner.arch }}
+          path: |
+            target/nec2c/
+            m0-latency-*.md

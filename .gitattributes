@@ -3,3 +3,7 @@
 
 # Sommerfeld design files are TOML inside.
 *.sfd linguist-language=TOML
+
+# Vendored nec2c is kept byte-identical to upstream (some upstream files use CRLF),
+# so scripts/check-nec2c-patches.sh can compare it exactly.
+third_party/nec2c/** -text
