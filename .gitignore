@@ -1,0 +1,24 @@
+# Local agent instructions, plans and project-state documents.
+/BOTS/
+
+# Claude Code local overrides (project settings.json stays tracked).
+/.claude/settings.local.json
+**/.claude/mailbox/
+**/.claude/agent-registry.json
+**/.claude/agent-memory-local
+**/.claude/first-run
+**/.claude/assistant-daemon-state.json
+
+# Rust build output.
+/target/
+/app/src-tauri/target/
+
+# Frontend dependencies and build output.
+/app/node_modules/
+/app/dist/
+
+# Sommerfeld results cache and local history (rebuildable, per machine).
+.sommerfeld/
+
+# Release and packaging output.
+/dist/
