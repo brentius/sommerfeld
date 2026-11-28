@@ -4,8 +4,8 @@
 name: CI
 
 on:
+  # Every branch, so milestone branches get checked before a pull request exists.
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
