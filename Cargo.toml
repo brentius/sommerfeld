@@ -13,11 +13,17 @@ repository = "https://github.com/brentius/sommerfeld"
 
 [workspace.dependencies]
 # Internal crates.
+sommerfeld-engine = { path = "crates/sommerfeld-engine" }
+sommerfeld-mesh = { path = "crates/sommerfeld-mesh" }
+sommerfeld-model = { path = "crates/sommerfeld-model" }
 sommerfeld-nec2 = { path = "crates/sommerfeld-nec2" }
 
 # External crates. Every licence must be allowed by deny.toml.
 clap = { version = "4", features = ["derive"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
 tempfile = "3"
+toml_edit = "0.25"
 
 [workspace.lints.rust]
 unsafe_code = "forbid"

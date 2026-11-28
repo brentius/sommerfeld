@@ -1,0 +1,41 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+#
+# A centre-fed half-wave dipole for 14.2 MHz, 10 m above average ground.
+
+sommerfeld = "0.1"
+
+[design]
+name      = "20 m dipole"
+frequency = "14.2 MHz"
+units     = "m"
+
+[params]
+len    = "0.48*lambda"
+height = "10 m"
+
+[points]
+left  = ["-len/2", 0, "height"]
+right = ["len/2", 0, "height"]
+
+[[wire]]
+id     = "dipole"
+from   = "@left"
+to     = "@right"
+radius = "awg(14)"
+material = "copper"
+
+[[source]]
+id   = "feed"
+wire = "dipole"
+at   = "center"
+
+[ground]
+preset = "average"
+
+[[analysis]]
+id     = "band"
+kind   = "sweep"
+from   = "14.0 MHz"
+to     = "14.35 MHz"
+points = 15

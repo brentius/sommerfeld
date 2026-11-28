@@ -12,6 +12,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+serde.workspace = true
+sommerfeld-engine.workspace = true
+sommerfeld-model.workspace = true
 
 [lints]
 workspace = true

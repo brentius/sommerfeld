@@ -16,8 +16,16 @@ name = "sommerfeld"
 path = "src/main.rs"
 
 [dependencies]
+serde.workspace = true
+serde_json.workspace = true
+sommerfeld-mesh.workspace = true
+sommerfeld-model.workspace = true
+sommerfeld-engine.workspace = true
 clap.workspace = true
 sommerfeld-nec2.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

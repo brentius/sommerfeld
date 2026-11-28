@@ -1,0 +1,70 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+#
+# The worked example from the v0.1 specification (section 3.1): a 915 MHz
+# ground plane with four drooping radials.
+
+sommerfeld = "0.1"                 # format version, required
+
+[design]
+name      = "915 MHz ground plane"
+frequency = "915 MHz"              # design frequency; defines lambda
+units     = "mm"                   # default length unit for bare numbers
+z0        = "50 ohm"               # default port reference impedance
+
+[params]
+h      = { value = "0.25*lambda", min = "0.20*lambda", max = "0.30*lambda", vary = true }
+r_len  = { value = "0.26*lambda", min = "0.20*lambda", max = "0.32*lambda", vary = true }
+droop  = { value = "45 deg", min = "0 deg",  max = "60 deg" }
+wire_r = "1 mm"
+
+[points]
+feed = [0, 0, 0]
+tip  = [0, 0, "h"]
+r0   = ["r_len*cos(droop)", 0, "-r_len*sin(droop)"]
+
+[[wire]]
+id       = "radiator"
+from     = "@feed"
+to       = "@tip"
+radius   = "wire_r"
+material = "copper"
+
+[[wire]]
+id     = "radial"
+from   = "@feed"
+to     = "@r0"
+radius = "wire_r"
+
+[[transform]]
+kind  = "rotate_copy"            # 4 radials total, 90 deg apart
+wires = ["radial"]
+axis  = "z"
+count = 4
+
+[[source]]
+id   = "port1"
+wire = "radiator"
+at   = "start"                   # "start" | "end" | "center" | fraction 0..1 | "123 mm"
+
+[ground]
+kind = "free_space"
+
+[mesh]
+density = "standard"             # coarse | standard | fine, or "lambda/40"
+
+[[analysis]]
+id      = "band"
+kind    = "sweep"
+from    = "902 MHz"
+to      = "928 MHz"
+points  = 27
+outputs = ["impedance", "currents", "far_field"]
+far_field = { theta_step = "5 deg", phi_step = "5 deg" }
+
+[[goal]]
+analysis = "band"
+metric   = "swr"
+port     = "port1"
+op       = "<="
+value    = 1.5

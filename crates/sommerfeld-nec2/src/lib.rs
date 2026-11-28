@@ -21,3 +21,14 @@ pub mod worker;
 pub use locate::{LocateError, locate_nec2c};
 pub use run::{RunError, RunOutput, run_deck};
 pub use worker::{Worker, WorkerError};
+
+/// What NEC-2 (nec2c) can model: thin wires over free space, perfect or real
+/// ground, with lumped loads and lossless transmission lines.
+pub const CAPABILITIES: sommerfeld_engine::Capabilities = sommerfeld_engine::Capabilities {
+    name: "NEC-2",
+    surfaces: false,
+    dielectrics: false,
+    insulated_wires: false,
+    buried_wires: false,
+    lossy_tlines: false,
+};

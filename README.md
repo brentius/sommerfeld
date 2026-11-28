@@ -13,7 +13,7 @@ v0.1 is a minimum viable product for **wire antennas only**, using the NEC-2 met
 1. Build the bundled NEC-2 engine: `make -C third_party/nec2c -f sommerfeld.mk` (on Windows, use MinGW-w64 gcc).
 2. Run the tests: `cargo test --workspace`.
 
-The only command so far is `sommerfeld engines`, which shows the engine version.
+What works so far: `sommerfeld check design.sfd` reads a design, segments it and reports modelling problems; `sommerfeld resolve` and `sommerfeld mesh` show the resolved geometry and the segmentation (add `--json` for scripts). Solving arrives next. See [docs/user/sfd-format.md](docs/user/sfd-format.md) for the file format and [docs/user/checks.md](docs/user/checks.md) for the checks.
 
 ## Licence
 
