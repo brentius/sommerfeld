@@ -56,7 +56,7 @@ export function Inspector() {
     return (
       <aside className="panel inspector" aria-label="Inspector">
         <h3>
-          param <span className="mono">{p.name}</span>
+          <span className="kind">param</span> <span className="mono">{p.name}</span>
         </h3>
         <label>value</label>
         <FieldInput label="value" value={p.expression} onCommit={(v) => actions.edit({ kind: "set_param", name: p.name, value: v })} />
@@ -72,7 +72,7 @@ export function Inspector() {
     return (
       <aside className="panel inspector" aria-label="Inspector">
         <h3>
-          {e.kind} <span className="mono">{e.id}</span>
+          <span className="kind">{e.kind}</span> <span className="mono">{e.id}</span>
         </h3>
         {e.copy_of ? (
           <p className="muted">
@@ -106,7 +106,7 @@ export function Inspector() {
   return (
     <aside className="panel inspector" aria-label="Inspector">
       <h3>
-        {selection.table} <span className="mono">{selection.id}</span>
+        <span className="kind">{selection.table}</span> <span className="mono">{selection.id}</span>
       </h3>
       <p className="muted">{x.summary}</p>
       {x.fields.length ? (

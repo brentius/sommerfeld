@@ -6,12 +6,12 @@ import { useStore } from "../store";
 import { length, sig, sliderExpression, unitFactor } from "../util";
 import type { Project } from "../store";
 
-function Section({ title, count, children }: { title: string; count: number; children: React.ReactNode }) {
+function Section({ title, count, children }: { title: string; count?: number; children: React.ReactNode }) {
   const [open, setOpen] = useState(true);
   return (
     <div className="tree-section">
       <button className="tree-head" onClick={() => setOpen(!open)} aria-expanded={open}>
-        <span className="caret">{open ? "▾" : "▸"}</span> {title} <span className="muted">{count}</span>
+        <span className="caret">{open ? "▾" : "▸"}</span> {title} {count !== undefined && <span className="count">{count}</span>}
       </button>
       {open && <div className="tree-body">{children}</div>}
     </div>
@@ -136,7 +136,7 @@ export function ModelTree() {
           </Section>
         ) : null,
       )}
-      <Section title="Ground" count={1}>
+      <Section title="Ground">
         <div className="tree-row">
           <span className="muted">{project.ground || "free space"}</span>
         </div>

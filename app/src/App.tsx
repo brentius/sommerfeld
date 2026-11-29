@@ -11,36 +11,13 @@ import { Table } from "./components/Table";
 import { TextView, type TextViewHandle } from "./components/TextView";
 import { Problems } from "./components/Problems";
 import { UpdatePill, UpdatesDialog, useUpdates } from "./components/Updates";
+import { CursorReadout, MenuBar, ToolButton, type Command, type Menu } from "./components/Chrome";
+import { ViewContext, useViewState, useViewStateRoot } from "./viewstate";
+import { DEFAULT_SIZES, Splitter, usePanelSizes } from "./components/Splitter";
 import { commands, type CliStatus_Serialize } from "./bindings";
 import { frequency } from "./util";
 
 type Tab = "table" | "text" | "problems";
-
-type Command = { id: string; title: string; keys?: string; run: () => void };
-
-function useCommands(setTab: (t: Tab) => void, openUpdates: () => void): Command[] {
-  const { actions } = useStore();
-  return [
-    { id: "new", title: "New design", keys: "Ctrl+N", run: actions.newProject },
-    { id: "open", title: "Open…", keys: "Ctrl+O", run: () => actions.openProject() },
-    { id: "save", title: "Save", keys: "Ctrl+S", run: () => actions.save(false) },
-    { id: "save-as", title: "Save as…", keys: "Ctrl+Shift+S", run: () => actions.save(true) },
-    { id: "undo", title: "Undo", keys: "Ctrl+Z", run: actions.undo },
-    { id: "redo", title: "Redo", keys: "Ctrl+Shift+Z", run: actions.redo },
-    { id: "table", title: "Show the table", run: () => setTab("table") },
-    { id: "text", title: "Show the text", run: () => setTab("text") },
-    { id: "problems", title: "Show problems", run: () => setTab("problems") },
-    { id: "updates", title: "Updates and version", run: openUpdates },
-    {
-      id: "check-updates",
-      title: "Check for updates",
-      run: () => {
-        void commands.updateCheck();
-        openUpdates();
-      },
-    },
-  ];
-}
 
 function Palette({ commands: cmds, onClose }: { commands: Command[]; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -77,27 +54,37 @@ function Palette({ commands: cmds, onClose }: { commands: Command[]; onClose: ()
 function CliOffer() {
   const [status, setStatus] = useState<CliStatus_Serialize | null>(null);
   const [done, setDone] = useState<string | null>(null);
-  const [hidden, setHidden] = useState(() => localStorage.getItem("cli-offer-dismissed") === "1");
+  const [hidden, setHidden] = useState(() => {
+    try {
+      return localStorage.getItem("cli-offer-dismissed") === "1";
+    } catch {
+      return false;
+    }
+  });
   useEffect(() => {
     commands.cliStatus().then(setStatus, () => {});
   }, []);
   if (hidden || !status?.launcher || status.on_path) return null;
+  const dismiss = () => {
+    try {
+      localStorage.setItem("cli-offer-dismissed", "1");
+    } catch {
+      // Not remembered; it asks again next time.
+    }
+    setHidden(true);
+  };
   return (
-    <div className="banner">
-      {done ?? (
+    <div className="banner subtle">
+      {done ? (
+        <span>{done}</span>
+      ) : (
         <>
-          <span>Use Sommerfeld from a terminal? {status.plan}</span>
-          <button onClick={() => commands.cliAddToPath().then(setDone, (e) => setDone(String(e)))}>Add to PATH</button>
+          <span title={status.plan}>Use Sommerfeld from a terminal too? It adds a folder to your user PATH; no admin rights needed.</span>
+          <button onClick={() => commands.cliAddToPath().then(setDone, (e) => setDone(String(e)))}>Set up</button>
         </>
       )}
-      <button
-        className="link"
-        onClick={() => {
-          localStorage.setItem("cli-offer-dismissed", "1");
-          setHidden(true);
-        }}
-      >
-        Dismiss
+      <button className="link" onClick={dismiss}>
+        {done ? "Close" : "Not now"}
       </button>
     </div>
   );
@@ -105,37 +92,107 @@ function CliOffer() {
 
 function Shell() {
   const store = useStore();
-  const { project, actions, error, notice, choice } = store;
+  const { project, actions, error, notice, choice, selection } = store;
+  const vs = useViewState();
   const [tab, setTab] = useState<Tab>("table");
   const [palette, setPalette] = useState(false);
   const text = useRef<TextViewHandle>(null);
   const [updatesOpen, setUpdatesOpen] = useState(false);
+  const [sizes, setSize] = usePanelSizes();
   const updates = useUpdates();
-  const cmds = useCommands(setTab, () => setUpdatesOpen(true));
 
   // Tells main.tsx the real layout is in the DOM (see the reveal there).
   useEffect(() => void window.dispatchEvent(new Event("sommerfeld-first-commit")), []);
 
+  const selected = selection?.kind === "element" ? project?.elements.find((e) => e.id === selection.id) : undefined;
+  const deleteSelected = () => {
+    if (selected && !selected.copy_of) actions.edit({ kind: "remove_entry", table: selected.kind, id: selected.id });
+  };
+
+  // Every action, once: the menus, the toolbars and the palette all use these.
+  const c = {
+    new: { id: "new", title: "New design", keys: "Ctrl+N", icon: "new", run: actions.newProject },
+    open: { id: "open", title: "Open…", keys: "Ctrl+O", icon: "open", run: () => actions.openProject() },
+    save: { id: "save", title: "Save", keys: "Ctrl+S", icon: "save", run: () => actions.save(false) },
+    saveAs: { id: "save-as", title: "Save as…", keys: "Ctrl+Shift+S", run: () => actions.save(true) },
+    close: { id: "quit", title: "Close window", run: () => void getCurrentWindow().close() },
+    undo: { id: "undo", title: "Undo", keys: "Ctrl+Z", icon: "undo", run: actions.undo, enabled: !!project?.can_undo },
+    redo: { id: "redo", title: "Redo", keys: "Ctrl+Shift+Z", icon: "redo", run: actions.redo, enabled: !!project?.can_redo },
+    del: { id: "delete", title: "Delete selected wire", keys: "Del", icon: "trash", run: deleteSelected, enabled: !!selected && !selected.copy_of },
+    palette: { id: "palette", title: "Command palette…", keys: "Ctrl+K", run: () => setPalette(true) },
+    v3d: { id: "view-3d", title: "3D view", keys: "1", icon: "cube", run: () => vs.setView("3d"), checked: vs.view === "3d" },
+    vFront: { id: "view-front", title: "Front view", keys: "2", icon: "front", run: () => vs.setView("front"), checked: vs.view === "front" },
+    vSide: { id: "view-side", title: "Side view", keys: "3", icon: "side", run: () => vs.setView("side"), checked: vs.view === "side" },
+    vTop: { id: "view-top", title: "Top view", keys: "4", icon: "top", run: () => vs.setView("top"), checked: vs.view === "top" },
+    fit: { id: "fit", title: "Zoom to fit", keys: "Home", icon: "fit", run: vs.zoomFit },
+    grid: { id: "grid", title: "Show grid", icon: "grid", run: () => vs.toggle("grid"), checked: vs.display.grid },
+    axes: { id: "axes", title: "Show axes", icon: "axes", run: () => vs.toggle("axes"), checked: vs.display.axes },
+    points: { id: "points", title: "Show named points", icon: "points", run: () => vs.toggle("points"), checked: vs.display.points },
+    ticks: { id: "ticks", title: "Show segment ends", icon: "ticks", run: () => vs.toggle("ticks"), checked: vs.display.ticks },
+    table: { id: "table", title: "Table", run: () => setTab("table"), checked: tab === "table" },
+    textTab: { id: "text", title: "Text", run: () => setTab("text"), checked: tab === "text" },
+    problems: { id: "problems", title: "Problems", run: () => setTab("problems"), checked: tab === "problems" },
+    select: { id: "tool-select", title: "Select and drag", keys: "Esc", icon: "select", run: () => vs.setTool("select"), checked: vs.tool === "select" },
+    wire: { id: "tool-wire", title: "Place wire", keys: "W", icon: "wire", run: () => vs.setTool("wire"), checked: vs.tool === "wire" },
+    check: { id: "check", title: "Model checks", icon: "check", run: () => setTab("problems") },
+    updates: { id: "updates", title: "Updates and version…", run: () => setUpdatesOpen(true) },
+    checkUpdates: {
+      id: "check-updates",
+      title: "Check for updates",
+      run: () => {
+        void commands.updateCheck();
+        setUpdatesOpen(true);
+      },
+    },
+  } satisfies Record<string, Command>;
+
+  const menus: Menu[] = [
+    { title: "File", items: [c.new, c.open, "-", c.save, c.saveAs, "-", c.close] },
+    { title: "Edit", items: [c.undo, c.redo, "-", c.del, "-", c.palette] },
+    { title: "View", items: [c.v3d, c.vFront, c.vSide, c.vTop, "-", c.fit, "-", c.grid, c.axes, c.points, c.ticks, "-", c.table, c.textTab, c.problems] },
+    { title: "Place", items: [c.wire] },
+    { title: "Inspect", items: [c.check] },
+    { title: "Help", items: [c.updates, c.checkUpdates] },
+  ];
+  const all: Command[] = Object.values(c);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const t = e.target as HTMLElement | null;
+      const typing = !!t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable);
       const mod = e.ctrlKey || e.metaKey;
-      if (!mod) return;
-      const field = e.target instanceof HTMLElement && e.target.hasAttribute("data-draft");
-      const k = e.key.toLowerCase();
       const go = (f: () => void) => (e.preventDefault(), f());
-      if (palette && k !== "k") return;
-      if (k === "k") go(() => setPalette(true));
-      else if ((k === "z" || k === "y") && field) return;
-      else if (k === "z" && e.shiftKey) go(actions.redo);
-      else if (k === "z") go(actions.undo);
-      else if (k === "y") go(actions.redo);
-      else if (k === "s") go(() => actions.save(e.shiftKey));
-      else if (k === "o") go(actions.openProject);
-      else if (k === "n") go(actions.newProject);
+      if (palette) {
+        if (mod && e.key.toLowerCase() === "k") e.preventDefault();
+        return;
+      }
+      if (mod) {
+        const field = !!t && t.hasAttribute("data-draft");
+        const k = e.key.toLowerCase();
+        if (k === "k") go(() => setPalette(true));
+        else if ((k === "z" || k === "y") && field) return;
+        else if (k === "z" && e.shiftKey) go(actions.redo);
+        else if (k === "z") go(actions.undo);
+        else if (k === "y") go(actions.redo);
+        else if (k === "s") go(() => actions.save(e.shiftKey));
+        else if (k === "o") go(() => actions.openProject());
+        else if (k === "n") go(actions.newProject);
+        return;
+      }
+      // Single keys, as in EDA tools, only when not typing.
+      if (typing || e.altKey) return;
+      if (e.key === "Home") go(vs.zoomFit);
+      else if (e.key === "Escape") vs.setTool("select");
+      else if (e.key === "w" || e.key === "W") go(() => vs.setTool("wire"));
+      else if (e.key === "Delete") go(deleteSelected);
+      else if (e.key === "1") go(() => vs.setView("3d"));
+      else if (e.key === "2") go(() => vs.setView("front"));
+      else if (e.key === "3") go(() => vs.setView("side"));
+      else if (e.key === "4") go(() => vs.setView("top"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions, palette]);
+  });
 
   // The window title (the native title bar doesn't follow document.title).
   useEffect(() => {
@@ -165,23 +222,28 @@ function Shell() {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <span className="title">
-          {project?.dirty && <span className="dirty" title="Unsaved changes">●</span>} {project?.name ?? ""}
-        </span>
-        <button onClick={() => actions.newProject()}>New</button>
-        <button onClick={() => actions.openProject()}>Open</button>
-        <button onClick={() => actions.save(false)}>Save</button>
-        <button onClick={actions.undo} disabled={!project?.can_undo} title="Undo (Ctrl+Z)">
-          ↶
-        </button>
-        <button onClick={actions.redo} disabled={!project?.can_redo} title="Redo (Ctrl+Shift+Z)">
-          ↷
-        </button>
+      <MenuBar menus={menus} />
+      <header className="toolbar" role="toolbar" aria-label="Main toolbar">
+        <ToolButton cmd={c.new} />
+        <ToolButton cmd={c.open} />
+        <ToolButton cmd={c.save} />
+        <span className="tsep" />
+        <ToolButton cmd={c.undo} />
+        <ToolButton cmd={c.redo} />
+        <span className="tsep" />
+        <ToolButton cmd={c.v3d} />
+        <ToolButton cmd={c.vFront} />
+        <ToolButton cmd={c.vSide} />
+        <ToolButton cmd={c.vTop} />
+        <ToolButton cmd={c.fit} />
+        <span className="tsep" />
+        <ToolButton cmd={c.del} />
+        <ToolButton cmd={c.check} />
         <span className="spacer" />
-        <button className="link" onClick={() => setPalette(true)}>
-          Ctrl+K
-        </button>
+        <span className="doc-title" title={project?.path ?? "Not saved yet"}>
+          {project?.name ?? ""}
+          {project?.dirty && <span className="dirty" title="Unsaved changes"> ●</span>}
+        </span>
       </header>
       {project?.external_change && (
         <div className="banner warn">
@@ -211,15 +273,33 @@ function Shell() {
           </button>
         </div>
       )}
-      <main className="body">
-        <ModelTree />
-        <section className="center">
-          <View3D />
+      <main className="body" style={{ gridTemplateColumns: `${sizes.left}px 5px minmax(0, 1fr) 5px ${sizes.right}px` }}>
+        <section className="dock">
+          <h2 className="dock-title">Model</h2>
+          <ModelTree />
+        </section>
+        <Splitter axis="x" sign={1} value={sizes.left} onChange={(v) => setSize("left", v)} onReset={() => setSize("left", DEFAULT_SIZES.left)} label="Resize the model panel" />
+        <section className="center" style={{ gridTemplateRows: `minmax(0, 1fr) 5px ${sizes.bottom}px` }}>
+          <div className="canvas-row">
+            <div className="vtoolbar" role="toolbar" aria-label="Display">
+              <ToolButton cmd={c.grid} />
+              <ToolButton cmd={c.axes} />
+              <ToolButton cmd={c.points} />
+              <ToolButton cmd={c.ticks} />
+            </div>
+            <View3D />
+            <div className="vtoolbar" role="toolbar" aria-label="Tools">
+              <ToolButton cmd={c.select} />
+              <ToolButton cmd={c.wire} />
+            </div>
+          </div>
+          <Splitter axis="y" sign={-1} value={sizes.bottom} onChange={(v) => setSize("bottom", v)} onReset={() => setSize("bottom", DEFAULT_SIZES.bottom)} label="Resize the bottom panel" />
           <div className="bottom">
             <nav className="tabs" role="tablist">
               {(["table", "text", "problems"] as Tab[]).map((t) => (
                 <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-                  {t === "table" ? "Table" : t === "text" ? "Text" : `Problems${counts.e + counts.w ? ` (${counts.e + counts.w})` : ""}`}
+                  {t === "table" ? "Table" : t === "text" ? "Text" : "Problems"}
+                  {t === "problems" && counts.e + counts.w > 0 && <span className={`badge ${counts.e ? "bad" : "warnc"}`}>{counts.e + counts.w}</span>}
                 </button>
               ))}
             </nav>
@@ -237,23 +317,43 @@ function Shell() {
             </div>
           </div>
         </section>
-        <Inspector />
+        <Splitter axis="x" sign={-1} value={sizes.right} onChange={(v) => setSize("right", v)} onReset={() => setSize("right", DEFAULT_SIZES.right)} label="Resize the properties panel" />
+        <section className="dock">
+          <h2 className="dock-title">Properties</h2>
+          <Inspector />
+        </section>
       </main>
       <footer className="status">
-        <span title="The solver engine">
-          {project?.engine ?? (project?.engine_checked ? <span className="bad">nec2c not found</span> : "looking for nec2c…")}
+        <CursorReadout units={project?.units ?? "m"} />
+        <span className="ssep" />
+        <span>
+          {project?.segments.length ?? 0} segments{project && project.f_max > 0 && <span className="muted"> at {frequency(project.f_max)}</span>}
         </span>
-        <span>{project?.segments.length ?? 0} segments</span>
-        {project && project.f_max > 0 && <span>meshed at {frequency(project.f_max)}</span>}
-        <span className={counts.e ? "bad" : ""}>{counts.e} errors</span>
-        <span className={counts.w ? "warnc" : ""}>{counts.w} warnings</span>
+        <span className="ssep" />
+        {counts.e + counts.w === 0 ? (
+          <span className="okc">no problems</span>
+        ) : (
+          <button className="link status-link" onClick={() => setTab("problems")}>
+            {counts.e > 0 && <span className="bad">{counts.e} error{counts.e > 1 ? "s" : ""}</span>}
+            {counts.e > 0 && counts.w > 0 && ", "}
+            {counts.w > 0 && <span className="warnc">{counts.w} warning{counts.w > 1 ? "s" : ""}</span>}
+          </button>
+        )}
         <span className="spacer" />
         <UpdatePill state={updates.state} onOpen={() => setUpdatesOpen(true)} />
+        <span title={project?.engine ? `Solver engine: ${project.engine}` : "The solver engine"}>
+          {project?.engine
+            ? project.engine.replace(/\s*\(.*\)\s*$/, "")
+            : project?.engine_checked
+              ? <span className="bad">nec2c not found</span>
+              : "looking for nec2c…"}
+        </span>
+        <span className="ssep" />
         <span className="muted path" title={project?.path ?? undefined}>
           {project?.path ?? "not saved"}
         </span>
       </footer>
-      {palette && <Palette commands={cmds} onClose={() => setPalette(false)} />}
+      {palette && <Palette commands={all} onClose={() => setPalette(false)} />}
       {updatesOpen && <UpdatesDialog state={updates.state} info={updates.info} onClose={() => setUpdatesOpen(false)} />}
       {choice && (
         <div className="palette-backdrop" onClick={() => choice.pick(null)}>
@@ -280,9 +380,12 @@ function Shell() {
 
 export default function App() {
   const store = useProjectStore();
+  const view = useViewStateRoot();
   return (
     <StoreContext.Provider value={store}>
-      <Shell />
+      <ViewContext.Provider value={view}>
+        <Shell />
+      </ViewContext.Provider>
     </StoreContext.Provider>
   );
 }

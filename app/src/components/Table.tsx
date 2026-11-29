@@ -48,9 +48,13 @@ export function Table() {
               <tr key={e.id} className={sel ? "selected" : ""} onClick={() => select({ kind: "element", id: e.id })}>
                 <td className="mono">{e.id}</td>
                 <td>{e.kind}</td>
-                {COLUMNS.map((c) => {
+                {e.copy_of && (
+                  <td colSpan={COLUMNS.length} className="muted copy-note">
+                    copy of <span className="mono">{e.copy_of}</span>, made by a transform · {e.segments} segments
+                  </td>
+                )}
+                {!e.copy_of && COLUMNS.map((c) => {
                   const f = e.fields.find((x) => x.key === c);
-                  if (e.copy_of) return <td key={c} className="muted">{c === "segments" ? e.segments : "(copy)"}</td>;
                   if (!f && e.kind !== "wire") return <td key={c} />;
                   return (
                     <td key={c}>
@@ -74,7 +78,9 @@ export function Table() {
           })}
         </tbody>
       </table>
-      <button onClick={add}>Add wire</button>
+      <button className="add-row" onClick={add}>
+        + Add wire
+      </button>
     </div>
   );
 }
