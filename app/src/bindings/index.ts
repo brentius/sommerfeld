@@ -38,6 +38,7 @@ export const commands = {
 
 /** Events */
 export const events = {
+	openRequested: makeEvent<OpenRequested, OpenRequested>("open-requested"),
 	projectChanged: makeEvent<ProjectChanged_Serialize, ProjectChanged_Deserialize>("project-changed"),
 };
 
@@ -130,6 +131,14 @@ table: string;
 key: string; 
 /**  TOML source for the value. */
 value: string } | 
+/**  Remove a key of an entry, so it takes its default. */
+{ kind: "remove_field"; 
+/**  The array. */
+table: string; 
+/**  The entry's id. */
+id: string; 
+/**  The key. */
+key: string } | 
 /**  Add an entry. */
 { kind: "add_entry"; 
 /**  The array. */
@@ -205,6 +214,12 @@ export type FieldView = {
 	/**  The value as written, for example `"wire_r"` or `[0, 0, "h"]`. */
 	source: string,
 };
+
+/**
+ *  A second launch asked to open a file while the design has unsaved changes;
+ *  the frontend asks before replacing it.
+ */
+export type OpenRequested = string;
 
 /**  A parameter. */
 export type ParamView = ParamView_Serialize | ParamView_Deserialize;
@@ -305,6 +320,8 @@ export type ProjectView_Deserialize = {
 	segments: SegmentView[],
 	/**  The engine's name and version, if found. */
 	engine?: string | null,
+	/**  Whether the engine has been looked for yet (it is found in the background after startup). */
+	engine_checked: boolean,
 };
 
 /**  Everything the window shows about the open design. */
@@ -347,6 +364,8 @@ export type ProjectView_Serialize = {
 	segments: SegmentView[],
 	/**  The engine's name and version, if found. */
 	engine: string | null,
+	/**  Whether the engine has been looked for yet (it is found in the background after startup). */
+	engine_checked: boolean,
 };
 
 /**  One straight segment for the 3D view, in metres. */

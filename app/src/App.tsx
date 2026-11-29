@@ -2,6 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
 
 import { useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
 import { StoreContext, useProjectStore, useStore } from "./store";
 import { ModelTree } from "./components/ModelTree";
 import { View3D } from "./components/View3D";
@@ -20,7 +21,7 @@ function useCommands(setTab: (t: Tab) => void): Command[] {
   const { actions } = useStore();
   return [
     { id: "new", title: "New design", keys: "Ctrl+N", run: actions.newProject },
-    { id: "open", title: "Open…", keys: "Ctrl+O", run: actions.openProject },
+    { id: "open", title: "Open…", keys: "Ctrl+O", run: () => actions.openProject() },
     { id: "save", title: "Save", keys: "Ctrl+S", run: () => actions.save(false) },
     { id: "save-as", title: "Save as…", keys: "Ctrl+Shift+S", run: () => actions.save(true) },
     { id: "undo", title: "Undo", keys: "Ctrl+Z", run: actions.undo },
@@ -45,14 +46,15 @@ function Palette({ commands: cmds, onClose }: { commands: Command[]; onClose: ()
           onChange={(e) => (setQ(e.target.value), setI(0))}
           onKeyDown={(e) => {
             if (e.key === "Escape") onClose();
-            if (e.key === "ArrowDown") setI(Math.min(i + 1, hits.length - 1));
-            if (e.key === "ArrowUp") setI(Math.max(i - 1, 0));
+            if (e.key === "ArrowDown") (e.preventDefault(), setI(Math.min(i + 1, hits.length - 1)));
+            if (e.key === "ArrowUp") (e.preventDefault(), setI(Math.max(i - 1, 0)));
             if (e.key === "Enter" && hits[i]) (onClose(), hits[i].run());
           }}
         />
         <ul>
+          {!hits.length && <li className="muted">No matching command</li>}
           {hits.map((c, k) => (
-            <li key={c.id} className={k === i ? "active" : ""} onClick={() => (onClose(), c.run())}>
+            <li key={c.id} className={k === i ? "active" : ""} onMouseEnter={() => setI(k)} onClick={() => (onClose(), c.run())}>
               {c.title} {c.keys && <span className="muted">{c.keys}</span>}
             </li>
           ))}
@@ -103,9 +105,12 @@ function Shell() {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;
       if (!mod) return;
+      const field = e.target instanceof HTMLElement && e.target.hasAttribute("data-draft");
       const k = e.key.toLowerCase();
       const go = (f: () => void) => (e.preventDefault(), f());
+      if (palette && k !== "k") return;
       if (k === "k") go(() => setPalette(true));
+      else if ((k === "z" || k === "y") && field) return;
       else if (k === "z" && e.shiftKey) go(actions.redo);
       else if (k === "z") go(actions.undo);
       else if (k === "y") go(actions.redo);
@@ -115,11 +120,28 @@ function Shell() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [actions]);
+  }, [actions, palette]);
 
+  // The window title (the native title bar doesn't follow document.title).
   useEffect(() => {
-    if (project) document.title = `${project.dirty ? "• " : ""}${project.name} — Sommerfeld`;
+    if (!project) return;
+    const title = `${project.dirty ? "• " : ""}${project.name} — Sommerfeld`;
+    document.title = title;
+    getCurrentWindow()
+      .setTitle(title)
+      .catch(() => {});
   }, [project?.name, project?.dirty]);
+
+  // Closing the window with unsaved changes asks first.
+  const confirmDiscard = actions.confirmDiscard;
+  useEffect(() => {
+    const off = getCurrentWindow().onCloseRequested(async (e) => {
+      if (!(await confirmDiscard())) e.preventDefault();
+    });
+    return () => {
+      off.then((f) => f()).catch(() => {});
+    };
+  }, [confirmDiscard]);
 
   const counts = useMemo(() => {
     const d = project?.diagnostics ?? [];
@@ -132,8 +154,8 @@ function Shell() {
         <span className="title">
           {project?.dirty && <span className="dirty" title="Unsaved changes">●</span>} {project?.name ?? ""}
         </span>
-        <button onClick={actions.newProject}>New</button>
-        <button onClick={actions.openProject}>Open</button>
+        <button onClick={() => actions.newProject()}>New</button>
+        <button onClick={() => actions.openProject()}>Open</button>
         <button onClick={() => actions.save(false)}>Save</button>
         <button onClick={actions.undo} disabled={!project?.can_undo} title="Undo (Ctrl+Z)">
           ↶
@@ -154,7 +176,14 @@ function Shell() {
         </div>
       )}
       <CliOffer />
-      {error && <div className="banner error">{error}</div>}
+      {error && (
+        <div className="banner error" role="alert">
+          <span>{error}</span>
+          <button className="link close" onClick={actions.dismissError} aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
       <main className="body">
         <ModelTree />
         <section className="center">
@@ -184,13 +213,17 @@ function Shell() {
         <Inspector />
       </main>
       <footer className="status">
-        <span>{project?.engine ?? "engine not found"}</span>
+        <span title="The solver engine">
+          {project?.engine ?? (project?.engine_checked ? <span className="bad">nec2c not found</span> : "looking for nec2c…")}
+        </span>
         <span>{project?.segments.length ?? 0} segments</span>
         {project && project.f_max > 0 && <span>meshed at {frequency(project.f_max)}</span>}
         <span className={counts.e ? "bad" : ""}>{counts.e} errors</span>
         <span className={counts.w ? "warnc" : ""}>{counts.w} warnings</span>
         <span className="spacer" />
-        <span className="muted">{project?.path ?? "not saved"}</span>
+        <span className="muted path" title={project?.path ?? undefined}>
+          {project?.path ?? "not saved"}
+        </span>
       </footer>
       {palette && <Palette commands={cmds} onClose={() => setPalette(false)} />}
     </div>

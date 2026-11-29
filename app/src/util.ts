@@ -61,3 +61,61 @@ export function byteToIndex(text: string, byte: number): number {
   }
   return i;
 }
+
+/** A field's TOML source as shown for editing: a plain string without its quotes (`"@feed"` shows as `@feed`). */
+export function unquote(source: string): string {
+  const m = /^"([^"\\]*)"$/.exec(source);
+  // Not when the bare text would mean something else: a number, a boolean, an array.
+  const plain = m && m[1].trim() !== "" && toToml(m[1]) === source;
+  return plain ? m[1] : source;
+}
+
+/**
+ * TOML source for something typed into a field. Numbers, booleans and quoted
+ * strings stay as typed; anything else is an expression and is quoted. Arrays
+ * are converted item by item, so `[0, 0, h]` becomes `[0, 0, "h"]`.
+ */
+export function toToml(input: string): string {
+  const t = input.trim();
+  if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return t;
+  if (t.startsWith('"') || t.startsWith("{") || t === "true" || t === "false") return t;
+  if (t.startsWith("[") && t.endsWith("]")) return `[${splitTop(t.slice(1, -1)).map(toToml).join(", ")}]`;
+  return JSON.stringify(t);
+}
+
+/** Split on commas that are not inside brackets, parentheses or quotes. */
+function splitTop(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let quote: string | null = null;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (quote) {
+      if (c === "\\") i++;
+      else if (c === quote) quote = null;
+    } else if (c === '"' || c === "'") quote = c;
+    else if (c === "[" || c === "(" || c === "{") depth++;
+    else if (c === "]" || c === ")" || c === "}") depth--;
+    else if (c === "," && depth === 0) {
+      out.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(s.slice(start));
+  return out.filter((x) => x.trim() !== "");
+}
+
+/** The smallest single change turning `a` into `b`, so the cursor and scroll position survive. */
+export function diffRange(a: string, b: string): { from: number; to: number; insert: string } {
+  let start = 0;
+  const max = Math.min(a.length, b.length);
+  while (start < max && a.charCodeAt(start) === b.charCodeAt(start)) start++;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a.charCodeAt(endA - 1) === b.charCodeAt(endB - 1)) {
+    endA--;
+    endB--;
+  }
+  return { from: start, to: endA, insert: b.slice(start, endB) };
+}

@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
 
 import { describe, expect, it } from "vitest";
-import { byteToIndex, frequency, length, sig, sliderExpression } from "./util";
+import { byteToIndex, diffRange, frequency, length, sig, sliderExpression, toToml, unquote } from "./util";
 
 describe("formatting", () => {
   it("formats numbers and units", () => {
@@ -23,5 +23,36 @@ describe("formatting", () => {
     expect(byteToIndex(t, 8)).toBe(8);
     expect(byteToIndex(t, 10)).toBe(9);
     expect(byteToIndex("abc", 99)).toBe(3);
+  });
+});
+
+describe("fields", () => {
+  it("turns typed values into TOML", () => {
+    expect(toToml("12")).toBe("12");
+    expect(toToml("-1.5e3")).toBe("-1.5e3");
+    expect(toToml("0.25*lambda")).toBe('"0.25*lambda"');
+    expect(toToml('"@feed"')).toBe('"@feed"');
+    expect(toToml("@feed")).toBe('"@feed"');
+    expect(toToml("[0, 0, h]")).toBe('[0, 0, "h"]');
+    expect(toToml('[0, "a, b", max(h, 2)]')).toBe('[0, "a, b", "max(h, 2)"]');
+    expect(toToml("[]")).toBe("[]");
+  });
+
+  it("shows plain strings without quotes, and round-trips them", () => {
+    for (const src of ['"@feed"', '"wire_r"', '"0.25*lambda"', '"copper"']) {
+      expect(unquote(src)).not.toContain('"');
+      expect(toToml(unquote(src))).toBe(src);
+    }
+    // Kept as written where unquoting would change the meaning.
+    for (const src of ['"12"', '""', '"true"', '"a\\"b"', '[0, 0, "h"]', "12"]) expect(unquote(src)).toBe(src);
+  });
+});
+
+describe("text sync", () => {
+  it("finds the smallest change", () => {
+    expect(diffRange("abcdef", "abXdef")).toEqual({ from: 2, to: 3, insert: "X" });
+    expect(diffRange("aaa", "aaaa")).toEqual({ from: 3, to: 3, insert: "a" });
+    expect(diffRange("same", "same")).toEqual({ from: 4, to: 4, insert: "" });
+    expect(diffRange("abc", "")).toEqual({ from: 0, to: 3, insert: "" });
   });
 });

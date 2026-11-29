@@ -160,6 +160,8 @@ pub struct ProjectView {
     pub segments: Vec<SegmentView>,
     /// The engine's name and version, if found.
     pub engine: Option<String>,
+    /// Whether the engine has been looked for yet (it is found in the background after startup).
+    pub engine_checked: bool,
 }
 
 /// A change requested by the UI.
@@ -197,6 +199,15 @@ pub enum EditRequest {
         key: String,
         /// TOML source for the value.
         value: String,
+    },
+    /// Remove a key of an entry, so it takes its default.
+    RemoveField {
+        /// The array.
+        table: String,
+        /// The entry's id.
+        id: String,
+        /// The key.
+        key: String,
     },
     /// Add an entry.
     AddEntry {

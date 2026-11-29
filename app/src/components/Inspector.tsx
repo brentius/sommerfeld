@@ -3,7 +3,7 @@
 
 import { useEffect, useState } from "react";
 import { useStore } from "../store";
-import { length } from "../util";
+import { length, toToml, unquote } from "../util";
 
 /** A field that commits on Enter or blur and shows the value as written in the file. */
 export function FieldInput({
@@ -28,6 +28,8 @@ export function FieldInput({
       aria-label={label}
       value={draft}
       spellCheck={false}
+      // Lets the window's Ctrl+Z undo typing in this field before it is committed.
+      data-draft={draft !== value ? "" : undefined}
       placeholder={placeholder}
       onChange={(e) => setDraft(e.target.value)}
       onBlur={commit}
@@ -39,26 +41,18 @@ export function FieldInput({
   );
 }
 
-/** TOML source for something typed into a field: numbers, arrays and quoted strings stay as typed; anything else is quoted. */
-export function toToml(input: string): string {
-  const t = input.trim();
-  if (/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(t)) return t;
-  if (t.startsWith("[") || t.startsWith("{") || t.startsWith('"') || t === "true" || t === "false") return t;
-  return JSON.stringify(t);
-}
+const EMPTY = (
+  <aside className="panel inspector" aria-label="Inspector">
+    <p className="muted">Select a wire or parameter.</p>
+  </aside>
+);
 
 export function Inspector() {
   const { project, selection, actions } = useStore();
-  if (!project || !selection) {
-    return (
-      <aside className="panel inspector" aria-label="Inspector">
-        <p className="muted">Select a wire or parameter.</p>
-      </aside>
-    );
-  }
+  if (!project || !selection) return EMPTY;
   if (selection.kind === "param") {
     const p = project.params.find((x) => x.name === selection.name);
-    if (!p) return <aside className="panel inspector" />;
+    if (!p) return EMPTY;
     return (
       <aside className="panel inspector" aria-label="Inspector">
         <h3>
@@ -74,7 +68,7 @@ export function Inspector() {
   }
   if (selection.kind === "element") {
     const e = project.elements.find((x) => x.id === selection.id);
-    if (!e) return <aside className="panel inspector" />;
+    if (!e) return EMPTY;
     return (
       <aside className="panel inspector" aria-label="Inspector">
         <h3>
@@ -90,7 +84,7 @@ export function Inspector() {
               <label>{f.key}</label>
               <FieldInput
                 label={f.key}
-                value={f.source}
+                value={unquote(f.source)}
                 onCommit={(v) => actions.edit({ kind: "set_field", table: e.kind, id: e.id, key: f.key, value: toToml(v) })}
               />
             </div>
@@ -108,12 +102,13 @@ export function Inspector() {
     );
   }
   const x = project.entries.find((y) => y.table === selection.table && y.id === selection.id);
+  if (!x) return EMPTY;
   return (
     <aside className="panel inspector" aria-label="Inspector">
       <h3>
         {selection.table} <span className="mono">{selection.id}</span>
       </h3>
-      <p className="muted">{x?.summary}</p>
+      <p className="muted">{x.summary}</p>
       <p className="muted">Edit it in the Text tab.</p>
     </aside>
   );

@@ -5,7 +5,8 @@
 
 import { useStore } from "../store";
 import { length } from "../util";
-import { FieldInput, toToml } from "./Inspector";
+import { toToml, unquote } from "../util";
+import { FieldInput } from "./Inspector";
 
 const COLUMNS = ["from", "to", "radius", "segments", "material"];
 
@@ -13,10 +14,10 @@ export function Table() {
   const { project, actions, selection, select } = useStore();
   if (!project) return null;
   const add = () => {
-    const n = project.elements.filter((e) => e.kind === "wire").length + 1;
-    let id = `wire${n}`;
-    while (project.elements.some((e) => e.id === id)) id += "_";
-    actions.edit({
+    let n = project.elements.filter((e) => e.kind === "wire").length + 1;
+    while (project.elements.some((e) => e.id === `wire${n}`)) n++;
+    const id = `wire${n}`;
+    void actions.edit({
       kind: "add_entry",
       table: "wire",
       fields: [
@@ -25,10 +26,10 @@ export function Table() {
         ["to", "[0, 0, \"0.25*lambda\"]"],
         ["radius", "\"1 mm\""],
       ],
-    });
+    }).then(() => select({ kind: "element", id }));
   };
   return (
-    <div className="table-wrap">
+    <div className={`table-wrap ${project.stale ? "stale" : ""}`}>
       <table className="grid">
         <thead>
           <tr>
@@ -55,11 +56,12 @@ export function Table() {
                     <td key={c}>
                       <FieldInput
                         label={`${e.id} ${c}`}
-                        value={f?.source ?? ""}
+                        value={f ? unquote(f.source) : ""}
                         placeholder={c === "segments" ? `auto (${e.segments})` : c === "material" ? "perfect" : ""}
                         onCommit={(v) =>
                           v.trim() === ""
-                            ? actions.edit({ kind: "set_field", table: e.kind, id: e.id, key: c, value: c === "segments" ? '"auto"' : '""' })
+                            ? // An emptied cell goes back to its default (automatic segments, perfect conductor).
+                              actions.edit({ kind: "remove_field", table: e.kind, id: e.id, key: c })
                             : actions.edit({ kind: "set_field", table: e.kind, id: e.id, key: c, value: toToml(v) })
                         }
                       />

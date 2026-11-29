@@ -137,3 +137,47 @@ fn launcher_never_overwrites_a_foreign_script() {
             .contains("/y/sommerfeld")
     );
 }
+
+#[test]
+fn disk_changes_that_change_nothing_never_prompt() {
+    let mut p = Project::untitled();
+    p.edit(
+        EditRequest::SetParam {
+            name: "wire_r".into(),
+            value: "2 mm".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let ours = p.history.text().to_string();
+    // The same text on disk (saved elsewhere), or a file caught mid-write, is not a conflict.
+    p.on_disk_change(ours);
+    p.on_disk_change(String::new());
+    assert!(!p.view(None).external_change);
+}
+
+#[test]
+fn removing_a_field_restores_its_default() {
+    let mut p = Project::untitled();
+    p.edit(
+        EditRequest::SetField {
+            table: "wire".into(),
+            id: "dipole".into(),
+            key: "segments".into(),
+            value: "15".into(),
+        },
+        None,
+    )
+    .unwrap();
+    assert!(p.history.text().contains("segments = 15"));
+    p.edit(
+        EditRequest::RemoveField {
+            table: "wire".into(),
+            id: "dipole".into(),
+            key: "segments".into(),
+        },
+        None,
+    )
+    .unwrap();
+    assert_eq!(p.history.text(), UNTITLED);
+}

@@ -4,7 +4,7 @@
 fn main() {
     tauri_build::build();
     // Tauri links its Windows resource (with the common-controls v6 manifest)
-    // into binaries only. Test executables need it too, or they fail to load
+    // into binaries only. Test and example executables need it too, or they fail to load
     // (STATUS_ENTRYPOINT_NOT_FOUND) because the dialog code imports
     // functions that only exist in comctl32 v6.
     if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
@@ -13,6 +13,7 @@ fn main() {
             let p = out.join(name);
             if p.exists() {
                 println!("cargo:rustc-link-arg-tests={}", p.display());
+                println!("cargo:rustc-link-arg-examples={}", p.display());
             }
         }
     }

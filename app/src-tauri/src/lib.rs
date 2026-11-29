@@ -34,12 +34,18 @@ use view::*;
 #[derive(Clone, Debug, Serialize, Deserialize, Type, Event)]
 pub struct ProjectChanged(pub ProjectView);
 
+/// A second launch asked to open a file while the design has unsaved changes;
+/// the frontend asks before replacing it.
+#[derive(Clone, Debug, Serialize, Deserialize, Type, Event)]
+pub struct OpenRequested(pub String);
+
 struct AppState {
     project: Mutex<Project>,
     watcher: Mutex<Option<notify::RecommendedWatcher>>,
     started: Instant,
-    /// The engine's version line, found in the background after startup.
-    engine: Mutex<Option<String>>,
+    /// The engine's version line, found in the background after startup
+    /// (`None` until it has been looked for).
+    engine: Mutex<Option<Option<String>>>,
     shown: Mutex<bool>,
     /// Startup milestones (name, ms since process start), for the startup probe.
     milestones: Mutex<Vec<(&'static str, f64)>>,
@@ -54,11 +60,14 @@ fn milestone(app: &AppHandle, name: &'static str) {
 type Res<T> = Result<T, String>;
 
 fn view(state: &AppState) -> ProjectView {
-    state
+    let engine = state.engine.lock().expect("lock").clone();
+    let mut v = state
         .project
         .lock()
         .expect("lock")
-        .view(state.engine.lock().expect("lock").clone())
+        .view(engine.clone().flatten());
+    v.engine_checked = engine.is_some();
+    v
 }
 
 fn last_project_file(app: &AppHandle) -> Option<PathBuf> {
@@ -335,7 +344,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             cli_add_to_path,
             app_ready,
         ])
-        .events(collect_events![ProjectChanged])
+        .events(collect_events![ProjectChanged, OpenRequested])
 }
 
 /// Write the TypeScript bindings to `path`.
@@ -369,10 +378,20 @@ pub fn run() {
         // Must be first, so a second launch exits before doing any work.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             trace(app, "second launch: callback");
-            if let Some(path) = sfd_arg(&argv, Path::new(&cwd))
-                && let Ok(v) = open_path(app, &path)
-            {
-                let _ = ProjectChanged(v).emit(app);
+            if let Some(path) = sfd_arg(&argv, Path::new(&cwd)) {
+                let dirty = app
+                    .state::<AppState>()
+                    .project
+                    .lock()
+                    .expect("lock")
+                    .history
+                    .dirty();
+                if dirty {
+                    // Never drop unsaved work: the frontend asks first.
+                    let _ = OpenRequested(path.display().to_string()).emit(app);
+                } else if let Ok(v) = open_path(app, &path) {
+                    let _ = ProjectChanged(v).emit(app);
+                }
             }
             if let Some(w) = app.get_webview_window("main") {
                 let _ = w.unminimize();
@@ -450,7 +469,7 @@ pub fn run() {
                     )
                 });
                 let st = h.state::<AppState>();
-                *st.engine.lock().expect("lock") = found;
+                *st.engine.lock().expect("lock") = Some(found);
                 let _ = ProjectChanged(view(&st)).emit(&h);
             });
 

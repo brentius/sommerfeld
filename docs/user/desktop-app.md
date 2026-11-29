@@ -11,13 +11,15 @@ macOS and Linux packages arrive with the first nightly builds.
 ## The window
 
 - **Model tree** (left): parameters, with a slider for any parameter that has `min` and `max`; named points; wires, arcs and helices; sources, loads, transmission lines, analyses, goals; the ground.
-- **3D view** (centre): the segmented geometry. Drag to orbit, right-drag to pan, scroll to zoom; the buttons switch to front, side and top views. Click a wire to select it.
-- **Inspector** (right): the selected wire's or parameter's values as written in the file. Type an expression (`0.25*lambda`, `"@feed"`, `[0, 0, "h"]`) and press Enter.
-- **Table**: every wire in a spreadsheet; cells accept expressions. Copies made by transforms are shown but edited through their original.
-- **Text**: the live `.sfd` text. Edits apply after a short pause; problems are underlined, with the explanation on hover.
+- **3D view** (centre): the segmented geometry. Drag to orbit, right-drag to pan, scroll to zoom; the buttons switch to front, side and top views, and **Fit** brings the whole model back into view. The camera stays where you put it while you edit. Click a wire to select it.
+- **Inspector** (right): the selected wire's or parameter's values as written in the file. Type a number or an expression (`0.25*lambda`, `@feed`, `[0, 0, h]`) and press Enter; expressions are quoted for you in the file. Escape cancels.
+- **Table**: every wire in a spreadsheet; cells accept expressions. Emptying a cell removes the key, so it takes its default (automatic segments, perfect conductor). Copies made by transforms are shown but edited through their original.
+- **Text**: the live `.sfd` text. Edits apply after a short pause; problems are underlined, with the explanation on hover. While the text has errors, the tree, table and 3D view keep showing the last version that worked, dimmed.
 - **Problems**: the model checks (see [checks.md](checks.md)); click one to jump to it in the text.
 
 Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) cover every change, whether made in the tree, the table, the inspector or the text. One slider drag is one undo step. Ctrl+K opens the command palette; Ctrl+S saves, Ctrl+O opens, Ctrl+N starts a new design.
+
+New, Open and closing the window ask before discarding unsaved changes, and so does a design handed over from another launch.
 
 If the file changes on disk while you have unsaved changes, the app asks whether to use the file on disk or keep yours. Without unsaved changes it simply reloads (and the reload can be undone).
 

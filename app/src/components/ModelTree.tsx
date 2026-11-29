@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useStore } from "../store";
 import { length, sig, sliderExpression, unitFactor } from "../util";
 import type { Project } from "../store";
@@ -23,11 +23,26 @@ function ParamRow({ p }: { p: Project["params"][number] }) {
   const { project, actions, selection, select } = useStore();
   const selected = selection?.kind === "param" && selection.name === p.name;
   const hasRange = p.min != null && p.max != null && p.max > p.min;
+  // While dragging, the slider follows the pointer, not the round trip to the core.
+  const [drag, setDrag] = useState<number | null>(null);
+  const dragging = drag != null;
+  useEffect(() => {
+    if (!dragging) return;
+    // The drag ends wherever the pointer is released, even outside the slider.
+    const end = () => {
+      setDrag(null);
+      actions.endGroup();
+    };
+    window.addEventListener("pointerup", end, { once: true });
+    return () => window.removeEventListener("pointerup", end);
+  }, [dragging]); // eslint-disable-line react-hooks/exhaustive-deps
   return (
     <div className={`tree-row ${selected ? "selected" : ""}`} onClick={() => select({ kind: "param", name: p.name })}>
       <div className="row-line">
         <span className="mono">{p.name}</span>
-        <span className="muted mono">{p.display}</span>
+        <span className="muted mono" title={p.expression}>
+          {p.display}
+        </span>
       </div>
       {hasRange && (
         <input
@@ -36,12 +51,15 @@ function ParamRow({ p }: { p: Project["params"][number] }) {
           min={p.min!}
           max={p.max!}
           step={(p.max! - p.min!) / 200}
-          value={p.value}
+          value={drag ?? p.value}
+          onPointerDown={() => setDrag(p.value)}
           onChange={(e) => {
-            const expr = sliderExpression(Number(e.target.value), p.dimension, project?.units ?? "m");
-            actions.edit({ kind: "set_param", name: p.name, value: expr }, `slider:${p.name}`);
+            const v = Number(e.target.value);
+            if (dragging) setDrag(v);
+            const expr = sliderExpression(v, p.dimension, project?.units ?? "m");
+            // Only the newest position is sent if the core is still busy with the last one.
+            actions.editLatest(`slider:${p.name}`, { kind: "set_param", name: p.name, value: expr }, `slider:${p.name}`);
           }}
-          onPointerUp={() => actions.endGroup()}
           onKeyUp={() => actions.endGroup()}
           aria-label={`${p.name} slider`}
         />
@@ -62,7 +80,7 @@ export function ModelTree() {
     ["goal", "Goals"],
   ];
   return (
-    <aside className="panel tree" aria-label="Model">
+    <aside className={`panel tree ${project.stale ? "stale" : ""}`} aria-label="Model">
       <Section title="Params" count={project.params.length}>
         {project.params.map((p) => (
           <ParamRow key={p.name} p={p} />
@@ -100,11 +118,11 @@ export function ModelTree() {
       {tables.map(([t, title]) =>
         entries(t).length ? (
           <Section key={t} title={title} count={entries(t).length}>
-            {entries(t).map((x) => {
+            {entries(t).map((x, i) => {
               const selected = selection?.kind === "entry" && selection.table === t && selection.id === x.id;
               return (
                 <div
-                  key={x.id}
+                  key={`${x.id}#${i}`}
                   className={`tree-row ${selected ? "selected" : ""}`}
                   onClick={() => select({ kind: "entry", table: t, id: x.id })}
                 >

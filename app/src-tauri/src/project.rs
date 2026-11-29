@@ -123,6 +123,7 @@ impl Project {
             EditRequest::SetTableField { table, key, value } => {
                 Edit::SetTableField { table, key, value }
             }
+            EditRequest::RemoveField { table, id, key } => Edit::RemoveField { table, id, key },
             EditRequest::AddEntry { table, fields } => Edit::AddEntry { table, fields },
             EditRequest::RemoveEntry { table, id } => Edit::RemoveEntry { table, id },
         };
@@ -131,8 +132,11 @@ impl Project {
 
     /// The file on disk changed to `text`.
     pub fn on_disk_change(&mut self, text: String) {
-        if self.last_written.as_deref() == Some(text.as_str()) {
-            return; // our own save
+        if self.last_written.as_deref() == Some(text.as_str()) || text == self.history.text() {
+            return; // our own save, or nothing changed
+        }
+        if text.is_empty() && !self.history.text().is_empty() {
+            return; // most likely caught mid-write; the next event has the content
         }
         if let Err(theirs) = self.history.external_change(text) {
             self.pending_external = Some(theirs);
@@ -264,6 +268,7 @@ fn view_of(p: &Project, engine: Option<String>) -> ProjectView {
         ground: String::new(),
         segments: Vec::new(),
         engine,
+        engine_checked: true,
     };
     if let Some(m) = &resolved.model {
         fill_from_model(&mut v, m, text, &mut diags);

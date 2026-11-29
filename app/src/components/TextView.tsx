@@ -11,18 +11,44 @@ import { forwardRef, useEffect, useImperativeHandle, useRef } from "react";
 import { EditorState } from "@codemirror/state";
 import { EditorView, drawSelection, highlightActiveLine, keymap, lineNumbers } from "@codemirror/view";
 import { defaultKeymap, indentWithTab } from "@codemirror/commands";
-import { StreamLanguage, syntaxHighlighting, defaultHighlightStyle, bracketMatching } from "@codemirror/language";
+import { HighlightStyle, StreamLanguage, syntaxHighlighting, bracketMatching } from "@codemirror/language";
+import { tags as t } from "@lezer/highlight";
 import { toml } from "@codemirror/legacy-modes/mode/toml";
 import { lintGutter, setDiagnostics, type Diagnostic } from "@codemirror/lint";
 import { useStore } from "../store";
-import { byteToIndex } from "../util";
+import { byteToIndex, diffRange } from "../util";
 
 export type TextViewHandle = { jump: (startByte: number, endByte: number) => void };
 
 const PAUSE_MS = 350;
 
+/** Colours from the app's CSS variables, so the editor follows the light and dark themes. */
+const theme = EditorView.theme({
+  "&": { height: "100%", color: "var(--text)", backgroundColor: "var(--bg)" },
+  ".cm-scroller": { fontFamily: "var(--mono)" },
+  ".cm-content": { caretColor: "var(--text)" },
+  ".cm-cursor, .cm-dropCursor": { borderLeftColor: "var(--text)" },
+  "&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground": {
+    backgroundColor: "var(--selection)",
+  },
+  ".cm-activeLine": { backgroundColor: "var(--active-line)" },
+  ".cm-gutters": { backgroundColor: "var(--panel)", color: "var(--muted)", borderRight: "1px solid var(--line)" },
+  ".cm-activeLineGutter": { backgroundColor: "var(--active-line)" },
+  ".cm-tooltip": { backgroundColor: "var(--panel)", color: "var(--text)", border: "1px solid var(--line)" },
+  ".cm-diagnostic": { whiteSpace: "pre-wrap", maxWidth: "520px" },
+});
+
+const highlight = HighlightStyle.define([
+  { tag: t.comment, color: "var(--syn-comment)", fontStyle: "italic" },
+  { tag: t.string, color: "var(--syn-string)" },
+  { tag: t.number, color: "var(--syn-number)" },
+  { tag: t.atom, color: "var(--syn-atom)" },
+  { tag: t.propertyName, color: "var(--syn-key)" },
+  { tag: t.bracket, color: "var(--muted)" },
+]);
+
 export const TextView = forwardRef<TextViewHandle>(function TextView(_, ref) {
-  const { project, actions } = useStore();
+  const { project, actions, setFlush } = useStore();
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<EditorView | null>(null);
   const pending = useRef<number | null>(null);
@@ -39,7 +65,7 @@ export const TextView = forwardRef<TextViewHandle>(function TextView(_, ref) {
           highlightActiveLine(),
           bracketMatching(),
           StreamLanguage.define(toml),
-          syntaxHighlighting(defaultHighlightStyle),
+          syntaxHighlighting(highlight),
           lintGutter(),
           keymap.of([...defaultKeymap, indentWithTab]),
           EditorView.updateListener.of((u) => {
@@ -50,12 +76,22 @@ export const TextView = forwardRef<TextViewHandle>(function TextView(_, ref) {
               actions.edit({ kind: "replace_text", text: u.view.state.doc.toString() });
             }, PAUSE_MS);
           }),
-          EditorView.theme({ "&": { height: "100%" }, ".cm-scroller": { fontFamily: "var(--mono)" } }),
+          theme,
         ],
       }),
     });
     view.current = v;
-    return () => v.destroy();
+    // Undo, redo and save first send typing that is still waiting for the pause.
+    setFlush(() => {
+      if (pending.current == null) return;
+      window.clearTimeout(pending.current);
+      pending.current = null;
+      actions.edit({ kind: "replace_text", text: v.state.doc.toString() });
+    });
+    return () => {
+      setFlush(null);
+      v.destroy();
+    };
     // The editor is created once; later text arrives through the effect below.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -66,9 +102,8 @@ export const TextView = forwardRef<TextViewHandle>(function TextView(_, ref) {
     if (!v || !project || pending.current) return;
     const current = v.state.doc.toString();
     if (current !== project.text) {
-      const head = Math.min(v.state.selection.main.head, project.text.length);
       remote.current = true;
-      v.dispatch({ changes: { from: 0, to: current.length, insert: project.text }, selection: { anchor: head } });
+      v.dispatch({ changes: diffRange(current, project.text) });
       remote.current = false;
     }
   }, [project?.text]);

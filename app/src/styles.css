@@ -11,6 +11,17 @@
   --sel: #e3eefc;
   --warn: #b26a00;
   --bad: #c62828;
+  --selection: #cfe0f8;
+  --active-line: #f2f5f9;
+  --syn-comment: #6a737d;
+  --syn-string: #0a7d3a;
+  --syn-number: #b5530a;
+  --syn-atom: #7a3db8;
+  --syn-key: #1f5fae;
+  --wire: #1f7ae0;
+  --wire-selected: #e07b00;
+  --point: #c2185b;
+  --grid: #c8cdd3;
   --mono: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, monospace;
   color-scheme: light dark;
 }
@@ -25,6 +36,17 @@
     --sel: #16283d;
     --warn: #ffb347;
     --bad: #ff6b6b;
+    --selection: #23405f;
+    --active-line: #0b0d10;
+    --syn-comment: #7d8590;
+    --syn-string: #7ee2a8;
+    --syn-number: #ffb86b;
+    --syn-atom: #c9a2ff;
+    --syn-key: #79c0ff;
+    --wire: #4fb3ff;
+    --wire-selected: #ffb347;
+    --point: #ff7eb6;
+    --grid: #30353d;
   }
 }
 
@@ -39,7 +61,8 @@ button.danger { color: var(--bad); margin-top: 12px; }
 .mono { font-family: var(--mono); }
 .pad { padding: 8px; }
 
-.app { display: grid; grid-template-rows: auto auto auto auto 1fr auto; height: 100%; }
+.app { display: flex; flex-direction: column; height: 100%; }
+.app > .body { flex: 1; }
 .topbar { display: flex; gap: 6px; align-items: center; padding: 6px 10px; border-bottom: 1px solid var(--line); }
 .topbar .title { font-weight: 600; margin-right: 8px; }
 .dirty { color: var(--accent); }
@@ -47,6 +70,7 @@ button.danger { color: var(--bad); margin-top: 12px; }
 .banner { display: flex; gap: 8px; align-items: center; padding: 6px 10px; background: var(--sel); border-bottom: 1px solid var(--line); }
 .banner.warn { background: color-mix(in srgb, var(--warn) 18%, var(--bg)); }
 .banner.error { background: color-mix(in srgb, var(--bad) 18%, var(--bg)); }
+.stale { opacity: 0.55; }
 
 .body { display: grid; grid-template-columns: 250px 1fr 290px; min-height: 0; }
 .panel { background: var(--panel); overflow: auto; padding: 6px; }
@@ -95,6 +119,8 @@ button.danger { color: var(--bad); margin-top: 12px; }
 .status { display: flex; gap: 14px; padding: 4px 10px; border-top: 1px solid var(--line); background: var(--panel); color: var(--muted); }
 .status .bad { color: var(--bad); }
 .status .warnc { color: var(--warn); }
+.status .path { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; max-width: 45%; }
+.banner > span { flex: 1; }
 
 .palette-backdrop { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.25); display: flex; justify-content: center; padding-top: 12vh; }
 .palette { width: 460px; background: var(--bg); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 10px 40px rgba(0, 0, 0, 0.3); align-self: flex-start; }
