@@ -5,7 +5,7 @@
 # .github/workflows/release.yml. See docs/operations/releasing.md.
 #
 # - Nightly: every 30 minutes the schedule asks whether main has commits the
-#   last nightly didn't ship (and six hours have passed); only then it builds.
+#   last nightly didn't ship; only then it builds.
 #   Version 0.1.0-nightly.YYYYMMDD.RUN, tag v<version>, a prerelease.
 #   The repository variable PAUSE_NIGHTLY=true pauses scheduled nightlies.
 # - Stable: pushing a tag v0.1.0 releases that commit; "Run workflow" with

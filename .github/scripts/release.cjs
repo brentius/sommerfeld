@@ -3,12 +3,9 @@
 //
 // Release decisions for .github/workflows/release.yml (spec section 9.6),
 // ported from T3 Code's .github/scripts/check-nightly-release.cjs:
-// - a scheduled nightly is built only if main has commits the last nightly
-//   didn't ship, and at least MINIMUM_GAP after it;
+// - a scheduled nightly is built when main has commits the last nightly didn't ship;
 // - a stable release builds exactly the commit the latest nightly shipped;
 // - nightly and stable builds only ever come from the default branch.
-
-const MINIMUM_GAP_MS = 6 * 60 * 60 * 1000;
 
 const isNightlyTag = (tag) => /^v\d+\.\d+\.\d+-nightly\.\d{8}\.\d+$/.test(tag);
 
@@ -59,15 +56,11 @@ async function latestNightly({ github, context }) {
 }
 
 /** Whether a scheduled run should publish a nightly of `context.sha`. */
-async function nightlyDue({ github, context, core, now = Date.now() }) {
+async function nightlyDue({ github, context, core }) {
   const last = await latestNightly({ github, context });
   if (!last) {
     core.info("No nightly published yet: building the first one.");
     return true;
-  }
-  if (now - Date.parse(last.publishedAt) < MINIMUM_GAP_MS) {
-    core.info(`${last.tagName} was published less than six hours ago: skipping.`);
-    return false;
   }
   const { data } = await github.rest.repos.compareCommitsWithBasehead({
     ...context.repo,

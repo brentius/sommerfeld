@@ -6,7 +6,7 @@ Sommerfeld ships continuously: a **nightly** whenever `main` has moved on, and a
 
 | Channel | App | Version | Built when | Update feed |
 |---|---|---|---|---|
-| Nightly | Sommerfeld Nightly (`org.sommerfeld.app.nightly`) | `0.1.0-nightly.20261129.3` (date, run number) | Automatically: the schedule checks twice an hour and builds if `main` has commits the last nightly didn't ship and six hours have passed | `update-feed/nightly.json` |
+| Nightly | Sommerfeld Nightly (`org.sommerfeld.app.nightly`) | `0.1.0-nightly.20261129.3` (date, run number) | Automatically: the schedule checks twice an hour and builds if `main` has commits the last nightly didn't ship | `update-feed/nightly.json` |
 | Stable | Sommerfeld (`org.sommerfeld.app`) | `0.1.0` | By hand (below) | `update-feed/stable.json` |
 | Preview | Sommerfeld Nightly identity | `0.1.0-preview.20261129.1` | By hand, from any branch | none: a draft release |
 | Dev | Sommerfeld Dev (`org.sommerfeld.app.dev`) | the crate version | `npm run app:dev` in `app/` | none |
