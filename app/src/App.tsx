@@ -101,6 +101,9 @@ function Shell() {
   const text = useRef<TextViewHandle>(null);
   const cmds = useCommands(setTab);
 
+  // Tells main.tsx the real layout is in the DOM (see the reveal there).
+  useEffect(() => void window.dispatchEvent(new Event("sommerfeld-first-commit")), []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const mod = e.ctrlKey || e.metaKey;

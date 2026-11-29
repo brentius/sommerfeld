@@ -60,6 +60,7 @@ def main() -> int:
     ]
     for i, (wall, r) in enumerate(rows):
         lines.append(f"| {i + 1} | {wall:.0f} | " + " | ".join(f"{r[k]:.0f}" for k in keys) + " |")
+    fallbacks = sum(int(r.get("fallback", 0)) for _, r in rows)
     shown = [r["window_shown_ms"] for _, r in rows]
     warm = shown[1:] or shown
     lines += [
@@ -67,13 +68,17 @@ def main() -> int:
         f"Window shown (from main): cold {shown[0]:.0f} ms, warm median {statistics.median(warm):.0f} ms. "
         "Budget (spec 9.5): cold start <= 800 ms from double-click.",
     ]
+    if fallbacks:
+        lines.append(
+            f"\n**{fallbacks} of {runs} runs never reported a first frame: the window was shown by the 5 s safety fallback.**"
+        )
     text = "\n".join(lines) + "\n"
     print(text)
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with open(summary, "a", encoding="utf-8") as f:
             f.write(text)
-    return 0
+    return 1 if fallbacks else 0
 
 
 if __name__ == "__main__":

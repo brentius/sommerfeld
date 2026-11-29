@@ -48,6 +48,8 @@ struct AppState {
     /// (`None` until it has been looked for).
     engine: Mutex<Option<Option<String>>>,
     shown: Mutex<bool>,
+    /// The page has reported its first frame.
+    reported: std::sync::atomic::AtomicBool,
     /// Startup milestones (name, ms since process start), for the startup probe.
     milestones: Mutex<Vec<(&'static str, f64)>>,
 }
@@ -327,26 +329,34 @@ fn app_ready(app: AppHandle) -> StartupReport {
     let state = app.state::<AppState>();
     let ms = state.started.elapsed().as_secs_f64() * 1e3;
     let mut shown = state.shown.lock().expect("lock");
-    if !*shown {
+    let first = !*shown;
+    if first {
         if let Some(w) = app.get_webview_window("main") {
             let _ = w.show();
             let _ = w.set_focus();
         }
         *shown = true;
         fatal::mark_started();
-        if std::env::var_os("SOMMERFELD_STARTUP_PROBE").is_some() {
-            // For the startup benchmark: report and quit.
-            let mut parts: Vec<String> = state
-                .milestones
-                .lock()
-                .expect("lock")
-                .iter()
-                .map(|(k, v)| format!("\"{k}\": {v:.1}"))
-                .collect();
-            parts.push(format!("\"window_shown_ms\": {ms:.1}"));
-            println!("{{{}}}", parts.join(", "));
-            app.exit(0);
-        }
+    }
+    // The first report from the page (even if the safety fallback showed
+    // the window first, which the probe then records as a failure).
+    if !state
+        .reported
+        .swap(true, std::sync::atomic::Ordering::SeqCst)
+        && std::env::var_os("SOMMERFELD_STARTUP_PROBE").is_some()
+    {
+        // For the startup benchmark: report and quit.
+        let mut parts: Vec<String> = state
+            .milestones
+            .lock()
+            .expect("lock")
+            .iter()
+            .map(|(k, v)| format!("\"{k}\": {v:.1}"))
+            .collect();
+        parts.push(format!("\"window_shown_ms\": {ms:.1}"));
+        parts.push(format!("\"fallback\": {}", u8::from(!first)));
+        println!("{{{}}}", parts.join(", "));
+        app.exit(0);
     }
     StartupReport {
         window_shown_ms: ms,
@@ -444,6 +454,7 @@ pub fn run() {
             started,
             engine: Mutex::new(None),
             shown: Mutex::new(false),
+            reported: std::sync::atomic::AtomicBool::new(false),
             milestones: Mutex::new(Vec::new()),
         })
         .invoke_handler(builder.invoke_handler())
