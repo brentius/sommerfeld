@@ -117,15 +117,27 @@ function Shell() {
   const livePending = useRef(false);
   const settle = useRef<number | null>(null);
   const solveable = !!project?.resolved && !project.stale;
+  const clearScheduledSolve = () => {
+    if (settle.current !== null) window.clearTimeout(settle.current);
+    settle.current = null;
+  };
+  const solveNow = () => {
+    if (!solveable) return;
+    clearScheduledSolve();
+    res.solve("full");
+  };
   const scheduleFull = () => {
-    if (settle.current) window.clearTimeout(settle.current);
+    clearScheduledSolve();
     settle.current = window.setTimeout(() => {
       settle.current = null;
       res.solve("full");
     }, 150);
   };
   useEffect(() => {
-    if (!res.liveMode || !solveable) return;
+    if (!res.liveMode || !solveable) {
+      clearScheduledSolve();
+      return;
+    }
     if (interaction.active) {
       if (liveBusy.current) livePending.current = true;
       else {
@@ -189,7 +201,7 @@ function Shell() {
     select: { id: "tool-select", title: "Select and drag", keys: "Esc", icon: "select", run: () => vs.setTool("select"), checked: vs.tool === "select" },
     wire: { id: "tool-wire", title: "Place wire", keys: "W", icon: "wire", run: () => vs.setTool("wire"), checked: vs.tool === "wire" },
     check: { id: "check", title: "Goals and trust checks", icon: "check", run: () => setTab("checks") },
-    solveNow: { id: "solve", title: "Solve", keys: "F5", icon: "play", run: () => res.solve("full"), enabled: solveable },
+    solveNow: { id: "solve", title: "Solve", keys: "F5", icon: "play", run: solveNow, enabled: solveable },
     live: { id: "live", title: "Live mode: solve as you edit", icon: "bolt", run: () => res.setLiveMode(!res.liveMode), checked: res.liveMode },
     pinA: { id: "pin-a", title: "Pin the results as A", run: () => res.pin("a"), enabled: !!res.full },
     pinB: { id: "pin-b", title: "Pin the results as B", run: () => res.pin("b"), enabled: !!res.full },
@@ -240,7 +252,7 @@ function Shell() {
         return;
       }
       // Single keys, as in EDA tools, only when not typing.
-      if (e.key === "F5") return go(() => res.solve("full"));
+      if (e.key === "F5") return go(solveNow);
       if (typing || e.altKey) return;
       if (e.key === "Home") go(vs.zoomFit);
       else if (e.key === "Escape") vs.setTool("select");

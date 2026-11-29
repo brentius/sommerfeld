@@ -15,6 +15,9 @@
 
 #![forbid(unsafe_code)]
 
+use std::path::Path;
+use std::process::Command;
+
 pub mod deck;
 mod engine;
 pub mod locate;
@@ -30,6 +33,21 @@ pub use necpp::{NecppEngine, locate_necpp};
 pub use locate::{LocateError, locate_nec2c};
 pub use run::{RunError, RunOutput, run_deck};
 pub use worker::{Worker, WorkerError};
+
+fn nec2c_command(bin: &Path) -> Command {
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        let mut command = Command::new(bin);
+        // A GUI parent has no console for nec2c to inherit.
+        command.creation_flags(CREATE_NO_WINDOW);
+        command
+    }
+    #[cfg(not(windows))]
+    Command::new(bin)
+}
 
 /// What NEC-2 (nec2c) can model: thin wires over free space, perfect or real
 /// ground, with lumped loads and lossless transmission lines.

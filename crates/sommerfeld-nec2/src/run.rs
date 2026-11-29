@@ -6,7 +6,7 @@
 use std::fmt;
 use std::io;
 use std::path::Path;
-use std::process::{Command, Stdio};
+use std::process::Stdio;
 use std::time::{Duration, Instant};
 
 /// File names used inside the private working directory. nec2c rejects file
@@ -66,7 +66,7 @@ pub fn run_deck(bin: &Path, deck: &str) -> Result<RunOutput, RunError> {
     std::fs::write(dir.path().join(DECK), deck)?;
 
     let start = Instant::now();
-    let out = Command::new(bin)
+    let out = crate::nec2c_command(bin)
         .args(["-i", DECK, "-o", OUTPUT])
         .current_dir(dir.path())
         .stdin(Stdio::null())

@@ -15,7 +15,9 @@
 use std::fmt;
 use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Stdio};
+
+use crate::nec2c_command;
 
 /// The line nec2c prints after each job in server mode.
 pub const JOB_END: &str = "<<SOMMERFELD-JOB-END>>";
@@ -67,7 +69,7 @@ pub struct Worker {
 impl Worker {
     /// Starts nec2c in server mode.
     pub fn spawn(bin: &Path) -> Result<Worker, WorkerError> {
-        let mut child = Command::new(bin)
+        let mut child = nec2c_command(bin)
             .arg("-s")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())

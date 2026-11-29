@@ -597,16 +597,9 @@ pub fn run() {
             // process launch, which endpoint protection can make slow.
             let h = handle.clone();
             std::thread::spawn(move || {
-                let found = sommerfeld_nec2::locate_nec2c().ok().and_then(|bin| {
-                    let out = std::process::Command::new(bin).arg("-v").output().ok()?;
-                    Some(
-                        String::from_utf8_lossy(&out.stdout)
-                            .lines()
-                            .next()?
-                            .trim()
-                            .to_string(),
-                    )
-                });
+                let found = results::engine()
+                    .ok()
+                    .map(|engine| sommerfeld_engine::Engine::info(engine).version);
                 let st = h.state::<AppState>();
                 *st.engine.lock().expect("lock") = Some(found);
                 let _ = ProjectChanged(view(&st)).emit(&h);

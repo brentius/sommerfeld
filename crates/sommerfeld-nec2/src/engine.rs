@@ -9,7 +9,6 @@
 //! discarded and the solve fails with nec2c's message.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -20,7 +19,7 @@ use sommerfeld_engine::{
 
 use crate::deck::{DeckEnd, Frequencies, write_deck};
 use crate::worker::{Worker, WorkerError};
-use crate::{CAPABILITIES, machine};
+use crate::{CAPABILITIES, machine, nec2c_command};
 
 /// The NEC-2 engine backed by nec2c.
 pub struct Nec2Engine {
@@ -40,7 +39,7 @@ impl Nec2Engine {
             .map(|b| format!("{b:02x}"))
             .collect();
         let build = format!("sha256:{hex}");
-        let out = Command::new(bin)
+        let out = nec2c_command(bin)
             .arg("-v")
             .output()
             .map_err(|e| EngineError::Io(format!("{}: {e}", bin.display())))?;

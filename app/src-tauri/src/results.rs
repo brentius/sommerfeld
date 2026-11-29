@@ -219,7 +219,7 @@ pub struct Solver {
     cancel: Mutex<Option<Arc<AtomicBool>>>,
 }
 
-fn engine() -> Result<&'static Nec2Engine, String> {
+pub(crate) fn engine() -> Result<&'static Nec2Engine, String> {
     static ENGINE: OnceLock<Result<Nec2Engine, String>> = OnceLock::new();
     ENGINE
         .get_or_init(|| {
