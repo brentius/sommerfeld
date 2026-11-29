@@ -95,7 +95,7 @@ function CliOffer() {
 
 function Shell() {
   const store = useStore();
-  const { project, actions, error } = store;
+  const { project, actions, error, notice, choice } = store;
   const [tab, setTab] = useState<Tab>("table");
   const [palette, setPalette] = useState(false);
   const text = useRef<TextViewHandle>(null);
@@ -170,9 +170,13 @@ function Shell() {
       </header>
       {project?.external_change && (
         <div className="banner warn">
-          The file changed on disk while you have unsaved changes.
-          <button onClick={() => actions.resolveExternal(true)}>Use the file on disk</button>
-          <button onClick={() => actions.resolveExternal(false)}>Keep mine</button>
+          <span>
+            The file changed on disk while you have unsaved changes.
+            {project?.merge_available ? " The changes don't overlap, so they can be combined." : " The changes overlap."}
+          </span>
+          {project?.merge_available && <button onClick={() => actions.resolveExternal("merge")}>Combine both</button>}
+          <button onClick={() => actions.resolveExternal("disk")}>Use the file on disk</button>
+          <button onClick={() => actions.resolveExternal("mine")}>Keep mine</button>
         </div>
       )}
       <CliOffer />
@@ -180,6 +184,14 @@ function Shell() {
         <div className="banner error" role="alert">
           <span>{error}</span>
           <button className="link close" onClick={actions.dismissError} aria-label="Dismiss">
+            Dismiss
+          </button>
+        </div>
+      )}
+      {notice && (
+        <div className="banner" role="status">
+          <span>{notice}</span>
+          <button className="link close" onClick={actions.dismissNotice}>
             Dismiss
           </button>
         </div>
@@ -226,6 +238,25 @@ function Shell() {
         </span>
       </footer>
       {palette && <Palette commands={cmds} onClose={() => setPalette(false)} />}
+      {choice && (
+        <div className="palette-backdrop" onClick={() => choice.pick(null)}>
+          <div className="palette chooser" role="dialog" aria-label="Choose a parameter" onClick={(e) => e.stopPropagation()}>
+            <p>This end is set by several parameters. Which one should the drag change?</p>
+            <ul>
+              {choice.params.map((p) => (
+                <li key={p}>
+                  <button className="mono" autoFocus={p === choice.params[0]} onClick={() => choice.pick(p)}>
+                    {p}
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button className="link" onClick={() => choice.pick(null)}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

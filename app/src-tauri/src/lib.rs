@@ -14,6 +14,7 @@
 //! - the last design reopens.
 
 pub mod cli_shim;
+pub mod fatal;
 pub mod project;
 pub mod view;
 
@@ -229,16 +230,40 @@ fn save(app: AppHandle, path: Option<String>) -> Res<ProjectView> {
     Ok(view(&state))
 }
 
-/// Answer the "changed on disk" prompt: take the file on disk, or keep ours.
+/// Answer the "changed on disk" prompt.
 #[tauri::command]
 #[specta::specta]
-fn resolve_external_change(state: tauri::State<'_, AppState>, take_disk: bool) -> ProjectView {
-    state
-        .project
-        .lock()
-        .expect("lock")
-        .resolve_external(take_disk);
+fn resolve_external_change(
+    state: tauri::State<'_, AppState>,
+    choice: ExternalChoice,
+) -> ProjectView {
+    state.project.lock().expect("lock").resolve_external(choice);
     view(&state)
+}
+
+/// Drag a wire end or a named point in the 3D view to `to` (metres).
+/// `snap` connects to a named point; `param` answers a request to choose
+/// which parameter changes.
+#[tauri::command]
+#[specta::specta]
+fn drag(
+    state: tauri::State<'_, AppState>,
+    handle: DragHandle,
+    to: [f64; 3],
+    snap: Option<String>,
+    param: Option<String>,
+) -> Res<DragResult> {
+    let (choose, miss) =
+        state
+            .project
+            .lock()
+            .expect("lock")
+            .drag(&handle, to, snap.as_deref(), param.as_deref())?;
+    Ok(DragResult {
+        view: choose.is_empty().then(|| view(&state)),
+        choose,
+        miss,
+    })
 }
 
 fn cli_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
@@ -308,6 +333,7 @@ fn app_ready(app: AppHandle) -> StartupReport {
             let _ = w.set_focus();
         }
         *shown = true;
+        fatal::mark_started();
         if std::env::var_os("SOMMERFELD_STARTUP_PROBE").is_some() {
             // For the startup benchmark: report and quit.
             let mut parts: Vec<String> = state
@@ -340,6 +366,7 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             redo,
             save,
             resolve_external_change,
+            drag,
             cli_status,
             cli_add_to_path,
             app_ready,
@@ -371,10 +398,11 @@ pub fn sfd_arg(args: &[String], cwd: &Path) -> Option<PathBuf> {
 
 /// Run the app.
 pub fn run() {
+    fatal::install_panic_hook();
     let started = Instant::now();
     let builder = specta_builder();
 
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         // Must be first, so a second launch exits before doing any work.
         .plugin(tauri_plugin_single_instance::init(|app, argv, cwd| {
             trace(app, "second launch: callback");
@@ -420,6 +448,12 @@ pub fn run() {
         })
         .invoke_handler(builder.invoke_handler())
         .setup(move |app| {
+            // For checking the failure dialog by hand.
+            if std::env::var_os("SOMMERFELD_TEST_STARTUP_FAILURE").is_some() {
+                return Err(
+                    "a simulated startup failure (SOMMERFELD_TEST_STARTUP_FAILURE is set)".into(),
+                );
+            }
             builder.mount_events(app);
             let handle = app.handle().clone();
             milestone(&handle, "setup_ms");
@@ -487,12 +521,16 @@ pub fn run() {
                 if !*shown {
                     if let Some(w) = h.get_webview_window("main") {
                         let _ = w.show();
+                        fatal::mark_started();
                     }
                     *shown = true;
                 }
             });
             Ok(())
         })
-        .run(tauri::generate_context!())
-        .expect("error while running Sommerfeld");
+        .run(tauri::generate_context!());
+    if let Err(e) = result {
+        fatal::report(&e.to_string());
+        std::process::exit(1);
+    }
 }

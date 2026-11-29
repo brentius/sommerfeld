@@ -334,6 +334,17 @@ impl History {
         self.saved = self.current.clone();
     }
 
+    /// The text as last saved (or loaded): the base of a three-way merge.
+    pub fn saved(&self) -> &str {
+        &self.saved
+    }
+
+    /// Record that the file on disk now holds `text` (after merging a change
+    /// made outside the app), so `dirty` compares against it.
+    pub fn set_saved(&mut self, text: String) {
+        self.saved = text;
+    }
+
     /// The file changed on disk to `text`. If there are no unsaved changes
     /// it is taken as an ordinary (undoable) change; otherwise the caller
     /// must ask the user (the three-way merge prompt of spec section 3.4).

@@ -10,6 +10,7 @@
 
 pub mod ascii;
 pub mod diag;
+pub mod drag;
 pub mod edit;
 pub mod expr;
 pub mod geom;

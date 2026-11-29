@@ -109,7 +109,20 @@ export function Inspector() {
         {selection.table} <span className="mono">{selection.id}</span>
       </h3>
       <p className="muted">{x.summary}</p>
-      <p className="muted">Edit it in the Text tab.</p>
+      {x.fields.length ? (
+        x.fields.map((f) => (
+          <div key={f.key} className="field-row">
+            <label>{f.key}</label>
+            <FieldInput
+              label={f.key}
+              value={unquote(f.source)}
+              onCommit={(v) => actions.edit({ kind: "set_field", table: selection.table, id: selection.id, key: f.key, value: toToml(v) })}
+            />
+          </div>
+        ))
+      ) : (
+        <p className="muted">Edit it in the Text tab.</p>
+      )}
     </aside>
   );
 }

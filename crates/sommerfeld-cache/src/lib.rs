@@ -202,7 +202,13 @@ mod tests {
         let k = key(&job(), 1e8, &engine());
         assert!(cache.get(&k).is_none());
         cache.put(&k, &r).unwrap();
-        assert_eq!(cache.get(&k), Some(r));
+        assert_eq!(cache.get(&k), Some(r.clone()));
         assert!(dir.path().join("c/.gitignore").exists());
+
+        // A damaged entry reads as a miss, and the next solve replaces it.
+        std::fs::write(cache.path(&k), b"not msgpack").unwrap();
+        assert!(cache.get(&k).is_none());
+        cache.put(&k, &r).unwrap();
+        assert_eq!(cache.get(&k), Some(r));
     }
 }

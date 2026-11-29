@@ -25,6 +25,17 @@ export function length(m: number, units: string): string {
   return `${sig(m / f)} ${units}`;
 }
 
+/**
+ * A round grid step near `approx` metres: 1, 2 or 5 times a power of ten in
+ * the design unit (`factor` metres per unit). Returned in metres.
+ */
+export function gridStep(approx: number, factor: number): number {
+  const u = approx / factor;
+  const p = Math.pow(10, Math.floor(Math.log10(u)));
+  const m = u / p;
+  return (m < 1.5 ? 1 : m < 3.5 ? 2 : m < 7.5 ? 5 : 10) * p * factor;
+}
+
 /** A frequency in hertz. */
 export function frequency(hz: number): string {
   if (hz >= 1e9) return `${sig(hz / 1e9)} GHz`;

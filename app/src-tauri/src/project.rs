@@ -10,6 +10,7 @@
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
+use sommerfeld_model::drag;
 use sommerfeld_model::edit::{Edit, History};
 use sommerfeld_model::model::{GroundKind, GroundModel, Model};
 use sommerfeld_model::units::{self, Dim, Quantity};
@@ -143,14 +144,63 @@ impl Project {
         }
     }
 
-    /// Resolve the external-change prompt: take the file on disk, or keep ours.
-    pub fn resolve_external(&mut self, take_disk: bool) {
-        // Keeping ours needs nothing: the next save overwrites the file.
-        if let Some(text) = self.pending_external.take()
-            && take_disk
-        {
-            let _ = self.history.apply(&Edit::ReplaceText { text }, None);
-            self.history.mark_saved();
+    /// The three-way merge of the last saved text, ours and the file on disk,
+    /// if the changes don't overlap (spec section 3.4).
+    pub fn merged_external(&self) -> Option<String> {
+        let theirs = self.pending_external.as_ref()?;
+        diffy::merge(self.history.saved(), self.history.text(), theirs).ok()
+    }
+
+    /// Resolve the external-change prompt.
+    pub fn resolve_external(&mut self, choice: ExternalChoice) {
+        let merged = self.merged_external();
+        let Some(disk) = self.pending_external.take() else {
+            return;
+        };
+        match choice {
+            // Nothing to do: the next save overwrites the file.
+            ExternalChoice::Mine => {}
+            ExternalChoice::Disk => {
+                let _ = self.history.apply(&Edit::ReplaceText { text: disk }, None);
+                self.history.mark_saved();
+            }
+            ExternalChoice::Merge => match merged {
+                // The result is unsaved (it holds our changes), and the file
+                // on disk becomes the new base.
+                Some(text) => {
+                    let _ = self.history.apply(&Edit::ReplaceText { text }, None);
+                    self.history.set_saved(disk);
+                }
+                None => self.pending_external = Some(disk),
+            },
+        }
+    }
+
+    /// Drag a wire end or a named point to `to` (metres), as one undo step.
+    /// Returns the parameters to choose from, if the drag needs that, and
+    /// how far from `to` the end stopped.
+    pub fn drag(
+        &mut self,
+        handle: &DragHandle,
+        to: [f64; 3],
+        snap: Option<&str>,
+        param: Option<&str>,
+    ) -> Result<(Vec<String>, f64), String> {
+        let h = match handle {
+            DragHandle::End { element, end } => drag::Handle::End {
+                element: element.clone(),
+                end: (*end).min(1) as usize,
+            },
+            DragHandle::Point { name } => drag::Handle::Point { name: name.clone() },
+        };
+        match drag::drag(self.history.text(), &h, to, snap, param).map_err(|e| e.to_string())? {
+            drag::DragOutcome::ChooseParam(names) => Ok((names, 0.0)),
+            drag::DragOutcome::Text { text, miss } => {
+                self.history
+                    .apply(&Edit::ReplaceText { text }, None)
+                    .map_err(|e| e.to_string())?;
+                Ok((Vec::new(), miss))
+            }
         }
     }
 
@@ -185,7 +235,9 @@ fn written_fields(text: &str) -> Vec<(String, String, Vec<FieldView>)> {
         return Vec::new();
     };
     let mut out = Vec::new();
-    for table in ["wire", "arc", "helix"] {
+    for table in [
+        "wire", "arc", "helix", "source", "load", "tline", "analysis",
+    ] {
         let Some(toml_edit::Item::ArrayOfTables(a)) = doc.get(table) else {
             continue;
         };
@@ -209,6 +261,18 @@ fn written_fields(text: &str) -> Vec<(String, String, Vec<FieldView>)> {
         }
     }
     out
+}
+
+fn fields_of(
+    written: &[(String, String, Vec<FieldView>)],
+    table: &str,
+    id: &str,
+) -> Vec<FieldView> {
+    written
+        .iter()
+        .find(|(t, i, _)| t == table && i == id)
+        .map(|(_, _, f)| f.clone())
+        .unwrap_or_default()
 }
 
 fn param_expressions(text: &str) -> Vec<(String, String)> {
@@ -256,6 +320,7 @@ fn view_of(p: &Project, engine: Option<String>) -> ProjectView {
         can_undo: p.history.can_undo(),
         can_redo: p.history.can_redo(),
         external_change: p.pending_external.is_some(),
+        merge_available: p.merged_external().is_some(),
         resolved: resolved.model.is_some(),
         diagnostics: Vec::new(),
         units: "m".into(),
@@ -332,14 +397,11 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
                 id: e.id.clone(),
                 kind: e.kind.as_str().into(),
                 copy_of: e.copy_of.clone(),
-                fields: written
-                    .iter()
-                    .find(|(_, id, _)| *id == e.id)
-                    .map(|(_, _, f)| f.clone())
-                    .unwrap_or_default(),
+                fields: fields_of(&written, e.kind.as_str(), &e.id),
                 segments: em.map_or(0, |x| x.segment_count as u32),
                 length: e.path.length(),
                 radius: e.radius,
+                ends: e.path.is_line().then(|| e.path.ends()),
             }
         })
         .collect();
@@ -363,6 +425,7 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
             table: "source".into(),
             id: s.id.clone(),
             summary: format!("on {}", s.element),
+            fields: fields_of(&written, "source", &s.id),
         });
     }
     for l in &m.loads {
@@ -370,6 +433,7 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
             table: "load".into(),
             id: l.id.clone(),
             summary: format!("on {}", l.element),
+            fields: fields_of(&written, "load", &l.id),
         });
     }
     for t in &m.tlines {
@@ -377,6 +441,7 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
             table: "tline".into(),
             id: t.id.clone(),
             summary: "transmission line".into(),
+            fields: fields_of(&written, "tline", &t.id),
         });
     }
     for a in &m.analyses {
@@ -388,6 +453,7 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
             table: "analysis".into(),
             id: a.id.clone(),
             summary,
+            fields: fields_of(&written, "analysis", &a.id),
         });
     }
     for g in &m.goals {
@@ -395,6 +461,7 @@ fn fill_from_model(v: &mut ProjectView, m: &Model, text: &str, diags: &mut Vec<D
             table: "goal".into(),
             id: format!("{} {} {}", g.metric, g.op, g.value),
             summary: format!("on {}", g.analysis),
+            fields: Vec::new(),
         });
     }
     v.ground = match m.ground.kind {

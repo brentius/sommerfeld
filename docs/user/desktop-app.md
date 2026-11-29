@@ -6,13 +6,14 @@ The Sommerfeld app edits the same `.sfd` files as the CLI, with the same core un
 
 On Windows, run the installer. It installs for you alone, in `%LOCALAPPDATA%\Programs\Sommerfeld`, and never asks for administrator rights. It registers `.sfd` files for your account only, so double-clicking a design opens it in Sommerfeld. The uninstaller removes the program; your designs stay where you saved them.
 
-macOS and Linux packages arrive with the first nightly builds.
+macOS (`.dmg`) and Linux (`.deb`, AppImage) packages are built by CI for every change; they are published with the first nightly builds.
 
 ## The window
 
 - **Model tree** (left): parameters, with a slider for any parameter that has `min` and `max`; named points; wires, arcs and helices; sources, loads, transmission lines, analyses, goals; the ground.
 - **3D view** (centre): the segmented geometry. Drag to orbit, right-drag to pan, scroll to zoom; the buttons switch to front, side and top views, and **Fit** brings the whole model back into view. The camera stays where you put it while you edit. Click a wire to select it.
-- **Inspector** (right): the selected wire's or parameter's values as written in the file. Type a number or an expression (`0.25*lambda`, `@feed`, `[0, 0, h]`) and press Enter; expressions are quoted for you in the file. Escape cancels.
+- **Dragging** (3D view): the selected wire's ends, and every named point, can be dragged. A drag moves in the plane facing you and snaps to named points and wire ends nearby, else to a tenth of a grid cell; hold **Shift** to snap to whole cells, **Alt** to turn snapping off. Dropping an end on a named point connects the wire to it (`to = "@feed"`). Otherwise the app changes what defines the end: plain numbers are rewritten, and an end written with an expression changes its **parameter** (dragging an end at `[0, "-len/2", 0]` changes `len`). If the end depends on several parameters, the app asks which one to change, and if the expressions (or a parameter's `min` and `max`) can't reach the spot, the end goes as close as it can and the app says how far it stopped short. Copies made by transforms can be dragged too: the drag changes their original. A drag is one undo step.
+- **Inspector** (right): the values of the selected wire, parameter, source, load, transmission line or analysis as written in the file. Type a number or an expression (`0.25*lambda`, `@feed`, `[0, 0, h]`) and press Enter; expressions are quoted for you in the file. Escape cancels.
 - **Table**: every wire in a spreadsheet; cells accept expressions. Emptying a cell removes the key, so it takes its default (automatic segments, perfect conductor). Copies made by transforms are shown but edited through their original.
 - **Text**: the live `.sfd` text. Edits apply after a short pause; problems are underlined, with the explanation on hover. While the text has errors, the tree, table and 3D view keep showing the last version that worked, dimmed.
 - **Problems**: the model checks (see [checks.md](checks.md)); click one to jump to it in the text.
@@ -21,10 +22,16 @@ Undo and redo (Ctrl+Z, Ctrl+Shift+Z or Ctrl+Y) cover every change, whether made 
 
 New, Open and closing the window ask before discarding unsaved changes, and so does a design handed over from another launch.
 
-If the file changes on disk while you have unsaved changes, the app asks whether to use the file on disk or keep yours. Without unsaved changes it simply reloads (and the reload can be undone).
+If the file changes on disk while you have unsaved changes, the app asks what to do: **combine both** (offered when the two sets of changes touch different lines; the result stays unsaved so you can check it), use the file on disk, or keep yours. Without unsaved changes it simply reloads (and the reload can be undone).
 
 ## Opening designs from anywhere
 
 A second launch never starts a second copy: double-clicking another design, or running `sommerfeld open design.sfd`, hands the file to the running app and brings its window forward.
 
 The installed app can also make the `sommerfeld` command available in terminals. It writes a small launcher script into its own folder for your account, and offers once to add that folder to your user PATH, showing what it will change before doing it. The launcher prints a clear message if the app has moved or been removed.
+
+## When something goes wrong
+
+- If Sommerfeld can't start, it says so in a dialog with a **Copy diagnostics** button, and saves the same details to a `sommerfeld-startup-error-*.txt` file in your temporary folder. Please attach them to a bug report.
+- If the window itself hits an error, it reloads (at most three times a minute; after that it waits for you). Your design is kept outside the window, so a reload loses nothing, not even the undo history.
+- Damaged settings or cached results never stop a launch: they are ignored and rebuilt.

@@ -4,12 +4,15 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import App from "./App";
+import { Recover } from "./components/Recover";
 import { commands } from "./bindings";
 import "./styles.css";
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <App />
+    <Recover>
+      <App />
+    </Recover>
   </StrictMode>,
 );
 

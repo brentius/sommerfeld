@@ -2,7 +2,7 @@
 // SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
 
 import { describe, expect, it } from "vitest";
-import { byteToIndex, diffRange, frequency, length, sig, sliderExpression, toToml, unquote } from "./util";
+import { byteToIndex, diffRange, frequency, gridStep, length, sig, sliderExpression, toToml, unquote } from "./util";
 
 describe("formatting", () => {
   it("formats numbers and units", () => {
@@ -54,5 +54,14 @@ describe("text sync", () => {
     expect(diffRange("aaa", "aaaa")).toEqual({ from: 3, to: 3, insert: "a" });
     expect(diffRange("same", "same")).toEqual({ from: 4, to: 4, insert: "" });
     expect(diffRange("abc", "")).toEqual({ from: 0, to: 3, insert: "" });
+  });
+});
+
+describe("grid", () => {
+  it("picks round steps in the design unit", () => {
+    expect(gridStep(0.0183, 1e-3)).toBeCloseTo(0.02);
+    expect(gridStep(0.0042, 1e-3)).toBeCloseTo(0.005);
+    expect(gridStep(0.0012, 1e-3)).toBeCloseTo(0.001);
+    expect(gridStep(3.1, 1)).toBeCloseTo(2);
   });
 });

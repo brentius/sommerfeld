@@ -91,13 +91,19 @@ button.danger { color: var(--bad); margin-top: 12px; }
 .view-buttons { position: absolute; z-index: 1; top: 8px; left: 8px; display: flex; gap: 4px; }
 .view-buttons .active { border-color: var(--accent); }
 .overlay-note { position: absolute; bottom: 8px; left: 8px; color: var(--muted); }
+.overlay-hint { position: absolute; bottom: 8px; right: 10px; font-size: 12px; }
+.chooser { padding: 12px 14px; }
+.chooser p { margin: 0 0 8px; }
+.chooser ul { display: flex; flex-wrap: wrap; gap: 6px; padding: 0 0 8px; }
+.chooser li { padding: 0; }
 
 .bottom { display: grid; grid-template-rows: auto 1fr; border-top: 1px solid var(--line); min-height: 0; }
 .tabs { display: flex; gap: 2px; padding: 4px 6px 0; border-bottom: 1px solid var(--line); }
 .tabs button { border-bottom: none; border-radius: 4px 4px 0 0; }
 .tabs .active { background: var(--bg); border-color: var(--accent); }
 .tab-body { overflow: auto; min-height: 0; }
-.tab-body > .fill { height: 100%; }
+.tab-body > .fill { height: 100%; overflow: hidden; }
+.tab-body:has(> .fill:not([hidden])) { overflow: hidden; }
 .textview { height: 100%; }
 
 .field { width: 100%; font-size: 12px; padding: 3px 5px; border: 1px solid var(--line); border-radius: 3px; background: var(--bg); color: var(--text); }
@@ -128,3 +134,6 @@ button.danger { color: var(--bad); margin-top: 12px; }
 .palette ul { list-style: none; margin: 0; padding: 4px; max-height: 300px; overflow: auto; }
 .palette li { padding: 6px 8px; border-radius: 4px; display: flex; justify-content: space-between; }
 .palette li.active { background: var(--sel); }
+
+.recover { padding: 24px 32px; max-width: 760px; }
+.recover pre { white-space: pre-wrap; font-size: 12px; max-height: 50vh; overflow: auto; }

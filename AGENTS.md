@@ -69,7 +69,7 @@ These are the commands CI runs (`.github/workflows/ci.yml`). Update this section
 - Licences: `reuse lint`, and regenerate `third-party-licenses/` when dependencies change.
 - Bindings: regenerate `app/src/bindings/` when Tauri command or event types change; CI checks they're current.
 - Physics: the validation suite in `validation/` (`cargo run --release -p sommerfeld-cli -- validate`), against nec2c and necpp. Build necpp first with `bash scripts/build-necpp.sh` (pinned tag and commit, into `target/necpp/`; a test tool only, never shipped). CI sets `SOMMERFELD_REQUIRE_NECPP=1`. `cargo test` also runs the `.nec` import round trip over `third_party/nec2c/Input` and `tests/corpus`.
-- App: the frontend's type check, lint and tests in `app/`, plus the packaged-app smoke test for release changes.
+- App: the frontend's type check and tests in `app/` (`npm run typecheck`, `npm test`), and in `app/src-tauri` fmt, clippy and `cargo test` (on Windows with the GNU toolchain, see the dev-machine notes). CI also builds the unsigned installers on all three OSes and records startup with `scripts/startup-probe.py` (job summary). Run the packaged-app smoke test for release changes.
 
 Run the checks proportionate to the change. A change to numerics, meshing, the NEC-2 backend or derived metrics needs the validation suite, not only unit tests.
 

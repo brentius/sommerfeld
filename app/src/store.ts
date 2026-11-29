@@ -6,7 +6,8 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { ask, open, save as saveDialog } from "@tauri-apps/plugin-dialog";
-import { commands, events, type EditRequest, type ProjectView_Serialize } from "./bindings";
+import { sig, unitFactor } from "./util";
+import { commands, events, type DragHandle, type EditRequest, type ExternalChoice, type ProjectView_Serialize } from "./bindings";
 
 /**
  * The core never sends NaN or infinity in a view, so the generated
@@ -44,15 +45,24 @@ export type Actions = {
   newProject: () => void;
   openProject: (path?: string) => void;
   save: (as?: boolean) => void;
-  resolveExternal: (takeDisk: boolean) => void;
+  resolveExternal: (choice: ExternalChoice) => void;
+  /** Drag a wire end or named point to `to` (metres); may ask which parameter to change. */
+  drag: (handle: DragHandle, to: [number, number, number], snap: string | null, param?: string) => void;
   /** Ask before discarding unsaved changes; true to go ahead. */
   confirmDiscard: () => Promise<boolean>;
   dismissError: () => void;
+  dismissNotice: () => void;
 };
+
+/** A drag that needs the user to pick the parameter to change. */
+export type ParamChoice = { params: string[]; pick: (param: string | null) => void };
 
 export type Store = {
   project: Project | null;
   error: string | null;
+  /** A short, non-error message (for example, a drag that couldn't reach its target). */
+  notice: string | null;
+  choice: ParamChoice | null;
   selection: Selection;
   select: (s: Selection) => void;
   actions: Actions;
@@ -84,6 +94,8 @@ export function mergeView(prev: Project | null, next: Finite<ProjectView_Seriali
 export function useProjectStore(): Store {
   const [project, setProject] = useState<Project | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [choice, setChoice] = useState<ParamChoice | null>(null);
   const [selection, select] = useState<Selection>(null);
   // Commands run in order, so a fast slider can't apply edits out of order.
   const queue = useRef<Promise<unknown>>(Promise.resolve());
@@ -192,14 +204,39 @@ export function useProjectStore(): Store {
         }
         return commands.save(path);
       }),
-    resolveExternal: (takeDisk) => void run(() => commands.resolveExternalChange(takeDisk)),
+    resolveExternal: (choice) => void run(() => commands.resolveExternalChange(choice)),
+    drag: (handle, to, snap, param) => {
+      setNotice(null);
+      void run(async () => {
+        const r = await commands.drag(handle, to, snap, param ?? null);
+        if (r.choose.length) {
+          setChoice({
+            params: r.choose,
+            pick: (p) => {
+              setChoice(null);
+              if (p) actions.drag(handle, to, snap, p);
+            },
+          });
+          return;
+        }
+        const miss = r.miss ?? 0;
+        if (miss > 0) {
+          const f = unitFactor(current.current?.units ?? "m");
+          setNotice(
+            `It stopped ${sig(miss / f, 3)} ${current.current?.units ?? "m"} short: the expressions (or a parameter's min and max) don't let it go further.`,
+          );
+        }
+        return r.view ?? undefined;
+      });
+    },
     confirmDiscard,
     dismissError: () => setError(null),
+    dismissNotice: () => setNotice(null),
   };
 
   const setFlush = useCallback((f: (() => void) | null) => {
     flush.current = f;
   }, []);
 
-  return { project, error, selection, select, actions, setFlush };
+  return { project, error, notice, choice, selection, select, actions, setFlush };
 }

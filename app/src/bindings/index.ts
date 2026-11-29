@@ -26,8 +26,14 @@ export const commands = {
 	redo: (options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize>("redo", undefined, options),
 	/**  Save, to `path` if given (Save As). */
 	save: (path: string | null, options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize>("save", { path }, options),
-	/**  Answer the "changed on disk" prompt: take the file on disk, or keep ours. */
-	resolveExternalChange: (takeDisk: boolean, options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize>("resolve_external_change", { takeDisk }, options),
+	/**  Answer the "changed on disk" prompt. */
+	resolveExternalChange: (choice: ExternalChoice, options?: InvokeOptions) => __TAURI_INVOKE<ProjectView_Serialize>("resolve_external_change", { choice }, options),
+	/**
+	 *  Drag a wire end or a named point in the 3D view to `to` (metres).
+	 *  `snap` connects to a named point; `param` answers a request to choose
+	 *  which parameter changes.
+	 */
+	drag: (handle: DragHandle, to: [(number | null), (number | null), (number | null)], snap: string | null, param: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DragResult_Serialize>("drag", { handle, to, snap, param }, options),
 	/**  Whether the `sommerfeld` command is set up. */
 	cliStatus: (options?: InvokeOptions) => __TAURI_INVOKE<CliStatus_Serialize>("cli_status", undefined, options),
 	/**  Add the launcher's folder to the user's PATH. */
@@ -99,6 +105,42 @@ export type DiagnosticView_Serialize = {
 	why: string,
 	/**  Where it points, if anywhere. */
 	span: SpanView | null,
+};
+
+/**  Something in the 3D view that can be dragged. */
+export type DragHandle = 
+/**  An end of a wire (0 = `from`, 1 = `to`). */
+{ kind: "end"; 
+/**  The wire's id. */
+element: string; 
+/**  Which end. */
+end: number } | 
+/**  A named point. */
+{ kind: "point"; 
+/**  The point's name. */
+name: string };
+
+/**  What a drag did. */
+export type DragResult = DragResult_Serialize | DragResult_Deserialize;
+
+/**  What a drag did. */
+export type DragResult_Deserialize = {
+	/**  The new view, if the drag was applied. */
+	view?: ProjectView_Deserialize | null,
+	/**  The end depends on several parameters: drag again naming one of these. */
+	choose: string[],
+	/**  How far (metres) the end stopped from where it was dropped; 0 if it got there. */
+	miss: number | null,
+};
+
+/**  What a drag did. */
+export type DragResult_Serialize = {
+	/**  The new view, if the drag was applied. */
+	view: ProjectView_Serialize | null,
+	/**  The end depends on several parameters: drag again naming one of these. */
+	choose: string[],
+	/**  How far (metres) the end stopped from where it was dropped; 0 if it got there. */
+	miss: number | null,
 };
 
 /**  A change requested by the UI. */
@@ -174,6 +216,8 @@ export type ElementView_Deserialize = {
 	length: number | null,
 	/**  Radius, metres. */
 	radius: number | null,
+	/**  For a straight wire, its two ends (metres), which the 3D view lets you drag. */
+	ends?: [([(number | null), (number | null), (number | null)]), ([(number | null), (number | null), (number | null)])] | null,
 };
 
 /**  One wire, arc or helix, for the model tree, the table and the inspector. */
@@ -195,6 +239,8 @@ export type ElementView_Serialize = {
 	length: number | null,
 	/**  Radius, metres. */
 	radius: number | null,
+	/**  For a straight wire, its two ends (metres), which the 3D view lets you drag. */
+	ends: [([(number | null), (number | null), (number | null)]), ([(number | null), (number | null), (number | null)])] | null,
 };
 
 /**  Another entry (source, load, analysis, goal...) for the model tree. */
@@ -205,7 +251,18 @@ export type EntryView = {
 	id: string,
 	/**  A one-line summary. */
 	summary: string,
+	/**  Its keys as written in the file (empty for entries without an id, such as goals). */
+	fields: FieldView[],
 };
+
+/**  The answer to "the file changed on disk". */
+export type ExternalChoice = 
+/**  Use the file on disk, dropping unsaved changes. */
+"disk" | 
+/**  Keep the unsaved changes (the next save overwrites the file). */
+"mine" | 
+/**  Combine both (only when they don't conflict). */
+"merge";
 
 /**  A key and its value as written in the file (TOML source). */
 export type FieldView = {
@@ -296,6 +353,8 @@ export type ProjectView_Deserialize = {
 	can_redo: boolean,
 	/**  The file changed on disk while there were unsaved changes. */
 	external_change: boolean,
+	/**  Both sets of changes can be merged without conflicts. */
+	merge_available: boolean,
 	/**  Whether the design resolved (no errors in reading it). */
 	resolved: boolean,
 	/**  Every diagnostic. */
@@ -340,6 +399,8 @@ export type ProjectView_Serialize = {
 	can_redo: boolean,
 	/**  The file changed on disk while there were unsaved changes. */
 	external_change: boolean,
+	/**  Both sets of changes can be merged without conflicts. */
+	merge_available: boolean,
 	/**  Whether the design resolved (no errors in reading it). */
 	resolved: boolean,
 	/**  Every diagnostic. */

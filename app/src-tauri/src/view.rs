@@ -69,6 +69,8 @@ pub struct ElementView {
     pub length: f64,
     /// Radius, metres.
     pub radius: f64,
+    /// For a straight wire, its two ends (metres), which the 3D view lets you drag.
+    pub ends: Option<[[f64; 3]; 2]>,
 }
 
 /// A key and its value as written in the file (TOML source).
@@ -117,6 +119,8 @@ pub struct EntryView {
     pub id: String,
     /// A one-line summary.
     pub summary: String,
+    /// Its keys as written in the file (empty for entries without an id, such as goals).
+    pub fields: Vec<FieldView>,
 }
 
 /// Everything the window shows about the open design.
@@ -136,6 +140,8 @@ pub struct ProjectView {
     pub can_redo: bool,
     /// The file changed on disk while there were unsaved changes.
     pub external_change: bool,
+    /// Both sets of changes can be merged without conflicts.
+    pub merge_available: bool,
     /// Whether the design resolved (no errors in reading it).
     pub resolved: bool,
     /// Every diagnostic.
@@ -241,4 +247,45 @@ pub struct CliStatus {
 pub struct StartupReport {
     /// Milliseconds from process start to the window being shown.
     pub window_shown_ms: f64,
+}
+
+/// Something in the 3D view that can be dragged.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum DragHandle {
+    /// An end of a wire (0 = `from`, 1 = `to`).
+    End {
+        /// The wire's id.
+        element: String,
+        /// Which end.
+        end: u32,
+    },
+    /// A named point.
+    Point {
+        /// The point's name.
+        name: String,
+    },
+}
+
+/// What a drag did.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct DragResult {
+    /// The new view, if the drag was applied.
+    pub view: Option<ProjectView>,
+    /// The end depends on several parameters: drag again naming one of these.
+    pub choose: Vec<String>,
+    /// How far (metres) the end stopped from where it was dropped; 0 if it got there.
+    pub miss: f64,
+}
+
+/// The answer to "the file changed on disk".
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, Type)]
+#[serde(rename_all = "snake_case")]
+pub enum ExternalChoice {
+    /// Use the file on disk, dropping unsaved changes.
+    Disk,
+    /// Keep the unsaved changes (the next save overwrites the file).
+    Mine,
+    /// Combine both (only when they don't conflict).
+    Merge,
 }

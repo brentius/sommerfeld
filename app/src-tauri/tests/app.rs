@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use sommerfeld_app::cli_shim::{MARKER, install, launcher_path, render};
 use sommerfeld_app::project::{Project, UNTITLED};
-use sommerfeld_app::view::EditRequest;
+use sommerfeld_app::view::{DragHandle, EditRequest, ExternalChoice};
 
 /// The committed bindings must match the Rust types (CI fails if they are stale).
 #[test]
@@ -85,7 +85,7 @@ fn edits_undo_and_external_changes() {
     .unwrap();
     p.on_disk_change("x\n".into());
     assert!(p.view(None).external_change);
-    p.resolve_external(false);
+    p.resolve_external(ExternalChoice::Mine);
     assert!(!p.view(None).external_change);
 }
 
@@ -180,4 +180,61 @@ fn removing_a_field_restores_its_default() {
     )
     .unwrap();
     assert_eq!(p.history.text(), UNTITLED);
+}
+
+#[test]
+fn changes_on_both_sides_merge_when_they_do_not_overlap() {
+    let mut p = Project::untitled();
+    // Ours: a new radius (line 31). Theirs, on disk: a new name (line 5).
+    p.edit(
+        EditRequest::SetParam {
+            name: "wire_r".into(),
+            value: "2 mm".into(),
+        },
+        None,
+    )
+    .unwrap();
+    let theirs = UNTITLED.replace("name      = \"Untitled\"", "name      = \"Theirs\"");
+    p.on_disk_change(theirs.clone());
+    let v = p.view(None);
+    assert!(v.external_change && v.merge_available);
+    p.resolve_external(ExternalChoice::Merge);
+    let text = p.history.text();
+    assert!(text.contains("\"Theirs\"") && text.contains("wire_r = \"2 mm\""));
+    // Still unsaved, now relative to the file on disk.
+    assert!(p.history.dirty());
+    assert_eq!(p.history.saved(), theirs);
+    assert!(p.history.undo());
+}
+
+#[test]
+fn dragging_a_wire_end_edits_the_text_once() {
+    let mut p = Project::untitled();
+    // The dipole runs from -len/2 to len/2 along y: dragging an end changes `len`.
+    let (choose, miss) = p
+        .drag(
+            &DragHandle::End {
+                element: "dipole".into(),
+                end: 1,
+            },
+            [0.0, 0.2, 0.0],
+            None,
+            None,
+        )
+        .unwrap();
+    assert!(choose.is_empty() && miss == 0.0);
+    assert!(
+        p.history.text().contains("len    = \"400 mm\""),
+        "{}",
+        p.history.text()
+    );
+    assert!(p.history.undo());
+    assert_eq!(p.history.text(), UNTITLED);
+}
+
+#[test]
+fn startup_diagnostics_say_what_and_where() {
+    let d = sommerfeld_app::fatal::diagnostics("WebView2 runtime not found");
+    assert!(d.contains("could not start") && d.contains("WebView2 runtime not found"));
+    assert!(d.contains(std::env::consts::OS));
 }
