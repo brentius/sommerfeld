@@ -34,6 +34,19 @@ export const commands = {
 	 *  which parameter changes.
 	 */
 	drag: (handle: DragHandle, to: [(number | null), (number | null), (number | null)], snap: string | null, param: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DragResult_Serialize>("drag", { handle, to, snap, param }, options),
+	/**  The updater's state. */
+	updateState: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_state", undefined, options),
+	/**  Ask the update feed now (and download a newer version in the background). */
+	updateCheck: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_check", undefined, options),
+	/**  Download the available update (for "Retry"). */
+	updateDownload: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_download", undefined, options),
+	/**
+	 *  Install the downloaded update and restart. The window has already asked
+	 *  about unsaved changes.
+	 */
+	updateInstall: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_install", undefined, options),
+	/**  This build's channel and version, for the about line. */
+	appInfo: (options?: InvokeOptions) => __TAURI_INVOKE<AppInfo>("app_info", undefined, options),
 	/**  Whether the `sommerfeld` command is set up. */
 	cliStatus: (options?: InvokeOptions) => __TAURI_INVOKE<CliStatus_Serialize>("cli_status", undefined, options),
 	/**  Add the launcher's folder to the user's PATH. */
@@ -46,9 +59,22 @@ export const commands = {
 export const events = {
 	openRequested: makeEvent<OpenRequested, OpenRequested>("open-requested"),
 	projectChanged: makeEvent<ProjectChanged_Serialize, ProjectChanged_Deserialize>("project-changed"),
+	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
 };
 
 /* Types */
+/**  What this build is. */
+export type AppInfo = {
+	/**  The product name ("Sommerfeld", "Sommerfeld Nightly", ...). */
+	name: string,
+	/**  The version. */
+	version: string,
+	/**  The release channel. */
+	channel: ReleaseChannel,
+	/**  The terminal command this build sets up. */
+	command: string,
+};
+
 /**  Whether the `sommerfeld` command is available in terminals. */
 export type CliStatus = CliStatus_Serialize | CliStatus_Deserialize;
 
@@ -255,6 +281,15 @@ export type EntryView = {
 	fields: FieldView[],
 };
 
+/**  Which step failed. */
+export type ErrorContext = 
+/**  Asking the feed. */
+"check" | 
+/**  Downloading. */
+"download" | 
+/**  Installing. */
+"install";
+
 /**  The answer to "the file changed on disk". */
 export type ExternalChoice = 
 /**  Use the file on disk, dropping unsaved changes. */
@@ -429,6 +464,38 @@ export type ProjectView_Serialize = {
 	engine_checked: boolean,
 };
 
+/**  A release channel. */
+export type ReleaseChannel = 
+/**  Releases promoted from a nightly that people have already run. */
+"stable" | 
+/**  Built automatically from `main`. */
+"nightly" | 
+/**  A local development build: no updates. */
+"dev";
+
+/**  The notes of one release. */
+export type ReleaseNote = ReleaseNote_Serialize | ReleaseNote_Deserialize;
+
+/**  The notes of one release. */
+export type ReleaseNote_Deserialize = {
+	/**  Its version. */
+	version: string,
+	/**  When it was published (ISO 8601), if known. */
+	date?: string | null,
+	/**  The notes (Markdown). */
+	body: string,
+};
+
+/**  The notes of one release. */
+export type ReleaseNote_Serialize = {
+	/**  Its version. */
+	version: string,
+	/**  When it was published (ISO 8601), if known. */
+	date: string | null,
+	/**  The notes (Markdown). */
+	body: string,
+};
+
 /**  One straight segment for the 3D view, in metres. */
 export type SegmentView = {
 	/**  Index into `ProjectView::elements`. */
@@ -458,6 +525,99 @@ export type StartupReport = {
 	/**  Milliseconds from process start to the window being shown. */
 	window_shown_ms: number | null,
 };
+
+/**  The update state changed. */
+export type UpdateChanged = UpdateChanged_Serialize | UpdateChanged_Deserialize;
+
+/**  The update state changed. */
+export type UpdateChanged_Deserialize = UpdateState_Deserialize;
+
+/**  The update state changed. */
+export type UpdateChanged_Serialize = UpdateState_Serialize;
+
+/**  Everything the UI shows about updates. */
+export type UpdateState = UpdateState_Serialize | UpdateState_Deserialize;
+
+/**  Everything the UI shows about updates. */
+export type UpdateState_Deserialize = {
+	/**  Whether this build updates itself at all. */
+	enabled: boolean,
+	/**  Why not, when it doesn't. */
+	disabled_reason?: string | null,
+	/**  The state. */
+	status: UpdateStatus,
+	/**  This build's channel (and the feed it follows). */
+	channel: ReleaseChannel,
+	/**  This build's version. */
+	current_version: string,
+	/**  The newest version on the feed, when newer than this one. */
+	available_version?: string | null,
+	/**  The version downloaded and ready to install. */
+	downloaded_version?: string | null,
+	/**  Notes of the releases between this version and the new one, newest first. */
+	release_notes: ReleaseNote_Deserialize[],
+	/**  How many more releases there are beyond `release_notes`. */
+	omitted_release_count: number,
+	/**  Download progress, 0 to 100. */
+	download_percent?: number | null,
+	/**  When the feed was last asked (seconds since 1970). */
+	checked_at?: number | null,
+	/**  An error or status message. */
+	message?: string | null,
+	/**  Which step failed. */
+	error_context?: ErrorContext | null,
+	/**  Whether "Retry" makes sense. */
+	can_retry: boolean,
+};
+
+/**  Everything the UI shows about updates. */
+export type UpdateState_Serialize = {
+	/**  Whether this build updates itself at all. */
+	enabled: boolean,
+	/**  Why not, when it doesn't. */
+	disabled_reason: string | null,
+	/**  The state. */
+	status: UpdateStatus,
+	/**  This build's channel (and the feed it follows). */
+	channel: ReleaseChannel,
+	/**  This build's version. */
+	current_version: string,
+	/**  The newest version on the feed, when newer than this one. */
+	available_version: string | null,
+	/**  The version downloaded and ready to install. */
+	downloaded_version: string | null,
+	/**  Notes of the releases between this version and the new one, newest first. */
+	release_notes: ReleaseNote_Serialize[],
+	/**  How many more releases there are beyond `release_notes`. */
+	omitted_release_count: number,
+	/**  Download progress, 0 to 100. */
+	download_percent: number | null,
+	/**  When the feed was last asked (seconds since 1970). */
+	checked_at: number | null,
+	/**  An error or status message. */
+	message: string | null,
+	/**  Which step failed. */
+	error_context: ErrorContext | null,
+	/**  Whether "Retry" makes sense. */
+	can_retry: boolean,
+};
+
+/**  Where the updater is. */
+export type UpdateStatus = 
+/**  Updates are off (a development build, or turned off). */
+"disabled" | 
+/**  Asking the update feed. */
+"checking" | 
+/**  Nothing newer. */
+"up_to_date" | 
+/**  A newer version exists and hasn't been downloaded. */
+"available" | 
+/**  Downloading it. */
+"downloading" | 
+/**  Downloaded: installs on quit, or on "Restart to update". */
+"downloaded" | 
+/**  Something failed; see `message`. */
+"error";
 
 /* Tauri Specta runtime */
 type EventEmit<T> = [T] extends [null] ? () => Promise<void> : (payload: T) => Promise<void>;

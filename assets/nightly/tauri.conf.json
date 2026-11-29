@@ -1,0 +1,14 @@
+{
+  "productName": "Sommerfeld Nightly",
+  "mainBinaryName": "SommerfeldNightly",
+  "identifier": "org.sommerfeld.app.nightly",
+  "bundle": {
+    "icon": [
+      "../../assets/nightly/icons/32x32.png",
+      "../../assets/nightly/icons/128x128.png",
+      "../../assets/nightly/icons/128x128@2x.png",
+      "../../assets/nightly/icons/icon.icns",
+      "../../assets/nightly/icons/icon.ico"
+    ]
+  }
+}

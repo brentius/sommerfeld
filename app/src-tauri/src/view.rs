@@ -289,3 +289,16 @@ pub enum ExternalChoice {
     /// Combine both (only when they don't conflict).
     Merge,
 }
+
+/// What this build is.
+#[derive(Clone, Debug, Serialize, Deserialize, Type)]
+pub struct AppInfo {
+    /// The product name ("Sommerfeld", "Sommerfeld Nightly", ...).
+    pub name: String,
+    /// The version.
+    pub version: String,
+    /// The release channel.
+    pub channel: crate::channel::Channel,
+    /// The terminal command this build sets up.
+    pub command: String,
+}

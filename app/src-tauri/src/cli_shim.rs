@@ -61,18 +61,18 @@ pub fn render(cli: &Path, windows: bool) -> String {
 }
 
 /// Where the launcher goes: `<app data>/bin/sommerfeld[.cmd]`.
-pub fn launcher_path(app_data: &Path) -> PathBuf {
+pub fn launcher_path(app_data: &Path, command: &str) -> PathBuf {
     app_data.join("bin").join(if cfg!(windows) {
-        "sommerfeld.cmd"
+        format!("{command}.cmd")
     } else {
-        "sommerfeld"
+        command.to_string()
     })
 }
 
 /// Write or refresh the launcher for the CLI at `cli`. Returns the launcher
 /// path, or `None` if a script the app didn't write is in the way.
-pub fn install(app_data: &Path, cli: &Path) -> std::io::Result<Option<PathBuf>> {
-    let path = launcher_path(app_data);
+pub fn install(app_data: &Path, command: &str, cli: &Path) -> std::io::Result<Option<PathBuf>> {
+    let path = launcher_path(app_data, command);
     let content = render(cli, cfg!(windows));
     if let Ok(existing) = std::fs::read_to_string(&path) {
         if !existing.contains(MARKER) {

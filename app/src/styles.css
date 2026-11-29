@@ -137,3 +137,13 @@ button.danger { color: var(--bad); margin-top: 12px; }
 
 .recover { padding: 24px 32px; max-width: 760px; }
 .recover pre { white-space: pre-wrap; font-size: 12px; max-height: 50vh; overflow: auto; }
+
+.pill { border-radius: 999px; padding: 0 10px; font-size: 12px; }
+.pill.ready { border-color: var(--accent); color: var(--accent); }
+.updates { width: 560px; padding: 14px 16px; max-height: 80vh; overflow: auto; }
+.updates h3 { margin: 0 0 6px; }
+.updates .notes { border-top: 1px solid var(--line); margin-top: 8px; padding-top: 4px; max-height: 40vh; overflow: auto; }
+.updates .notes h4 { margin: 8px 0 2px; }
+.updates .notes pre { white-space: pre-wrap; font: inherit; margin: 0; }
+.updates .actions { display: flex; gap: 6px; margin: 12px 0 6px; }
+.small { font-size: 12px; }

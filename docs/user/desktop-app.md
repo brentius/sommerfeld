@@ -6,7 +6,17 @@ The Sommerfeld app edits the same `.sfd` files as the CLI, with the same core un
 
 On Windows, run the installer. It installs for you alone, in `%LOCALAPPDATA%\Programs\Sommerfeld`, and never asks for administrator rights. It registers `.sfd` files for your account only, so double-clicking a design opens it in Sommerfeld. The uninstaller removes the program; your designs stay where you saved them.
 
-macOS (`.dmg`) and Linux (`.deb`, AppImage) packages are built by CI for every change; they are published with the first nightly builds.
+macOS: open the `.dmg` and drag Sommerfeld to Applications (your own `~/Applications` works without admin rights). Linux: the AppImage runs from anywhere in your home folder; the `.deb` installs system-wide. The downloads are on the project's GitHub Releases page.
+
+### Stable and nightly
+
+**Sommerfeld** is the stable release. **Sommerfeld Nightly** is built from the latest code, usually every day; it has its own (purple) icon, its own settings and the terminal command `sommerfeld-nightly`, and installs next to the stable app, so you can use both. Until the installers are code-signed, Windows warns about an unknown publisher (choose **More info**, then **Run anyway**) and macOS asks you to right-click the app and choose **Open** the first time.
+
+## Updates
+
+Sommerfeld updates itself, quietly. It checks GitHub shortly after it starts and every few hours, downloads a new version in the background, and shows **Update ready** in the status bar. The update installs when you quit, or straight away with **Restart to update** (click the pill, or Ctrl+K, "Updates"). It never installs over unsaved changes: you're asked to save first, and cancelling cancels the update. The dialog shows the release notes of every version you'd skip. A check is an anonymous request to GitHub; it sends nothing about you or your designs.
+
+Each app only updates forward on its own channel: the stable app never turns into a nightly, and a nightly never "updates" to an older stable release.
 
 ## The window
 

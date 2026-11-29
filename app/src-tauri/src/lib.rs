@@ -13,9 +13,11 @@
 //! - a second launch hands its file to the running app (`tauri-plugin-single-instance`);
 //! - the last design reopens.
 
+pub mod channel;
 pub mod cli_shim;
 pub mod fatal;
 pub mod project;
+pub mod updates;
 pub mod view;
 
 use std::path::{Path, PathBuf};
@@ -28,7 +30,9 @@ use specta::Type;
 use tauri::{AppHandle, Manager, WebviewUrl, WebviewWindowBuilder, window::Color};
 use tauri_specta::{Event, collect_commands, collect_events};
 
+use channel::Channel;
 use project::Project;
+use updates::{UpdateChanged, Updates, machine::UpdateState};
 use view::*;
 
 /// The open design changed outside a command (on disk, or a file handed over by a second launch).
@@ -268,6 +272,10 @@ fn drag(
     })
 }
 
+fn channel_of(app: &AppHandle) -> Channel {
+    Channel::from_identifier(&app.config().identifier)
+}
+
 fn cli_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
     let exe = std::env::current_exe().ok()?;
     let cli = exe
@@ -283,7 +291,7 @@ fn cli_paths(app: &AppHandle) -> Option<(PathBuf, PathBuf)> {
 fn cli_status(app: AppHandle) -> CliStatus {
     match cli_paths(&app) {
         Some((data, _)) => {
-            let launcher = cli_shim::launcher_path(&data);
+            let launcher = cli_shim::launcher_path(&data, channel_of(&app).command());
             let dir = launcher.parent().expect("parent").to_path_buf();
             CliStatus {
                 launcher: Some(launcher.display().to_string()),
@@ -315,11 +323,57 @@ fn cli_status(app: AppHandle) -> CliStatus {
 fn cli_add_to_path(app: AppHandle) -> Res<String> {
     let (data, _) =
         cli_paths(&app).ok_or("the command-line tool is only bundled with installed builds")?;
-    let dir = cli_shim::launcher_path(&data)
+    let dir = cli_shim::launcher_path(&data, channel_of(&app).command())
         .parent()
         .expect("parent")
         .to_path_buf();
     cli_shim::add_to_path(&dir)
+}
+
+/// The updater's state.
+#[tauri::command]
+#[specta::specta]
+fn update_state(updates: tauri::State<'_, Updates>) -> UpdateState {
+    updates.state()
+}
+
+/// Ask the update feed now (and download a newer version in the background).
+#[tauri::command]
+#[specta::specta]
+async fn update_check(app: AppHandle) -> UpdateState {
+    let u = app.state::<Updates>();
+    u.check(&app, true).await
+}
+
+/// Download the available update (for "Retry").
+#[tauri::command]
+#[specta::specta]
+async fn update_download(app: AppHandle) -> UpdateState {
+    let u = app.state::<Updates>();
+    u.download(&app).await
+}
+
+/// Install the downloaded update and restart. The window has already asked
+/// about unsaved changes.
+#[tauri::command]
+#[specta::specta]
+async fn update_install(app: AppHandle) -> UpdateState {
+    let u = app.state::<Updates>();
+    u.install(&app, true).await
+}
+
+/// This build's channel and version, for the about line.
+#[tauri::command]
+#[specta::specta]
+fn app_info(app: AppHandle) -> AppInfo {
+    AppInfo {
+        name: app.package_info().name.clone(),
+        version: app.package_info().version.to_string(),
+        channel: Channel::from_identifier(&app.config().identifier),
+        command: Channel::from_identifier(&app.config().identifier)
+            .command()
+            .to_string(),
+    }
 }
 
 /// Called by the frontend after its first real frame: show the window.
@@ -377,11 +431,20 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             save,
             resolve_external_change,
             drag,
+            update_state,
+            update_check,
+            update_download,
+            update_install,
+            app_info,
             cli_status,
             cli_add_to_path,
             app_ready,
         ])
-        .events(collect_events![ProjectChanged, OpenRequested])
+        .events(collect_events![
+            ProjectChanged,
+            OpenRequested,
+            UpdateChanged
+        ])
 }
 
 /// Write the TypeScript bindings to `path`.
@@ -448,6 +511,7 @@ pub fn run() {
                 .build(),
         )
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             project: Mutex::new(Project::untitled()),
             watcher: Mutex::new(None),
@@ -467,6 +531,8 @@ pub fn run() {
             }
             builder.mount_events(app);
             let handle = app.handle().clone();
+            app.manage(Updates::new(&handle));
+            Updates::start(&handle);
             milestone(&handle, "setup_ms");
 
             // The design to open: one named on the command line, else the last one.
@@ -520,7 +586,7 @@ pub fn run() {
 
             // The terminal command, for installed builds.
             if let Some((data, cli)) = cli_paths(&handle) {
-                let _ = cli_shim::install(&data, &cli);
+                let _ = cli_shim::install(&data, channel_of(&handle).command(), &cli);
             }
 
             // If the frontend never reports (a crashed UI), show the window anyway.
@@ -539,9 +605,19 @@ pub fn run() {
             });
             Ok(())
         })
-        .run(tauri::generate_context!());
-    if let Err(e) = result {
-        fatal::report(&e.to_string());
-        std::process::exit(1);
+        .build(tauri::generate_context!());
+    match result {
+        Ok(app) => app.run(|app, event| {
+            // Quitting with an update downloaded installs it (spec 9.6).
+            if let tauri::RunEvent::Exit = event
+                && let Some(u) = app.try_state::<Updates>()
+            {
+                u.install_on_exit(app);
+            }
+        }),
+        Err(e) => {
+            fatal::report(&e.to_string());
+            std::process::exit(1);
+        }
     }
 }

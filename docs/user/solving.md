@@ -71,7 +71,7 @@ Results are cached per frequency in `.sommerfeld/cache/` next to the design file
   "schema": "sommerfeld.solve/1",
   "ok": true,
   "diagnostics": [],
-  "provenance": { "sommerfeld": "0.0.0", "engine": { "id": "nec2c", "version": "...", "build": "sha256:..." }, "job_hash": "..." },
+  "provenance": { "sommerfeld": "0.1.0", "engine": { "id": "nec2c", "version": "...", "build": "sha256:..." }, "job_hash": "..." },
   "analysis": "band",
   "solved": 27, "cached": 0,
   "frequencies": [

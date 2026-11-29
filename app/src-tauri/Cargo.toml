@@ -10,7 +10,7 @@
 name = "sommerfeld-app"
 description = "The Sommerfeld desktop app (Tauri shell)"
 license = "GPL-3.0-or-later"
-version = "0.0.0"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.100"
 publish = false
@@ -43,6 +43,8 @@ sommerfeld-model = { path = "../../crates/sommerfeld-model" }
 sommerfeld-mesh = { path = "../../crates/sommerfeld-mesh" }
 sommerfeld-engine = { path = "../../crates/sommerfeld-engine" }
 sommerfeld-nec2 = { path = "../../crates/sommerfeld-nec2" }
+tauri-plugin-updater = "2"
+semver = "1"
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

@@ -1,0 +1,317 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+#
+# Nightly and stable releases (spec section 9.6), modelled on T3 Code's
+# .github/workflows/release.yml. See docs/operations/releasing.md.
+#
+# - Nightly: every 30 minutes the schedule asks whether main has commits the
+#   last nightly didn't ship (and six hours have passed); only then it builds.
+#   Version 0.1.0-nightly.YYYYMMDD.RUN, tag v<version>, a prerelease.
+#   The repository variable PAUSE_NIGHTLY=true pauses scheduled nightlies.
+# - Stable: pushing a tag v0.1.0 releases that commit; "Run workflow" with
+#   channel=stable rebuilds exactly the commit the latest nightly shipped.
+# - Preview: "Run workflow" from any branch makes a draft release with no
+#   update feed, so nobody receives it by accident.
+#
+# Every build is smoke-tested as an installed package before anything is
+# published. Update artifacts are signed with the Tauri updater key
+# (secrets TAURI_SIGNING_PRIVATE_KEY[_PASSWORD]); installers are code-signed
+# when the platform's signing secrets exist (docs/operations/signing.md).
+
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+      - "!v*-nightly.*"
+      - "!v*-preview.*"
+  schedule:
+    # Twice an hour, away from minute zero, when GitHub's schedules are busiest.
+    - cron: "8,38 * * * *"
+  workflow_dispatch:
+    inputs:
+      channel:
+        description: "Release channel"
+        required: true
+        default: preview
+        type: choice
+        options: [preview, nightly, stable]
+      version:
+        description: "Stable version (for example 0.1.0). Defaults to the version the latest nightly previewed."
+        required: false
+        type: string
+
+# Nightlies run one at a time so they can never publish out of order; stable
+# has its own group so it never waits behind a nightly. Nothing is cancelled.
+concurrency:
+  group: release-${{ (github.event_name == 'schedule' || inputs.channel == 'nightly' || inputs.channel == 'preview') && 'nightly' || 'stable' }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  resolve:
+    name: Resolve release
+    if: github.repository == 'brentius/sommerfeld' && (github.event_name != 'schedule' || vars.PAUSE_NIGHTLY != 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      due: ${{ steps.decide.outputs.due }}
+      ref: ${{ steps.decide.outputs.ref }}
+      channel: ${{ steps.meta.outputs.channel }}
+      version: ${{ steps.meta.outputs.version }}
+      tag: ${{ steps.meta.outputs.tag }}
+      identity: ${{ steps.meta.outputs.identity }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: decide
+        uses: actions/github-script@v7
+        env:
+          DISPATCH_CHANNEL: ${{ inputs.channel }}
+        with:
+          retries: 3
+          script: |
+            const r = require('./.github/scripts/release.cjs');
+            const channel = context.eventName === 'schedule' ? 'nightly'
+              : context.eventName === 'workflow_dispatch' ? process.env.DISPATCH_CHANNEL
+              : 'stable';
+            core.setOutput('channel', channel);
+            if (channel === 'preview') {
+              core.setOutput('due', 'true');
+              core.setOutput('ref', context.sha);
+              return;
+            }
+            const branch = context.payload.repository.default_branch;
+            if (context.eventName === 'workflow_dispatch' && context.ref !== `refs/heads/${branch}`) {
+              throw new Error(`${channel} releases come from ${branch}; use the preview channel for other branches.`);
+            }
+            if (context.eventName === 'schedule') {
+              core.setOutput('due', String(await r.nightlyDue({ github, context, core })));
+              core.setOutput('ref', context.sha);
+            } else if (context.eventName === 'workflow_dispatch' && channel === 'stable') {
+              const { sha, version } = await r.latestNightlyCommit({ github, context, core });
+              await r.assertOnDefaultBranch({ github, context, sha });
+              core.setOutput('due', 'true');
+              core.setOutput('ref', sha);
+              core.setOutput('nightly_version', version);
+            } else {
+              if (channel !== 'preview') await r.assertOnDefaultBranch({ github, context, sha: context.sha });
+              core.setOutput('due', 'true');
+              core.setOutput('ref', context.sha);
+            }
+      - id: meta
+        if: steps.decide.outputs.due == 'true'
+        env:
+          CHANNEL: ${{ steps.decide.outputs.channel }}
+          REF: ${{ steps.decide.outputs.ref }}
+          NIGHTLY_VERSION: ${{ steps.decide.outputs.nightly_version }}
+          DISPATCH_VERSION: ${{ inputs.version }}
+        run: |
+          base=$(git show "$REF:app/src-tauri/tauri.conf.json" | python3 -c 'import json,sys; print(json.load(sys.stdin)["version"])')
+          date=$(date -u +%Y%m%d)
+          case "$CHANNEL" in
+            nightly) version="$base-nightly.$date.$GITHUB_RUN_NUMBER"; identity=nightly ;;
+            preview) version="$base-preview.$date.$GITHUB_RUN_NUMBER"; identity=nightly ;;
+            stable)
+              if [ "$GITHUB_EVENT_NAME" = push ]; then version="${GITHUB_REF_NAME#v}";
+              else version="${DISPATCH_VERSION:-$NIGHTLY_VERSION}"; fi
+              identity=stable ;;
+          esac
+          if ! [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "invalid version: $version" >&2; exit 1
+          fi
+          {
+            echo "channel=$CHANNEL"
+            echo "version=$version"
+            echo "tag=v$version"
+            echo "identity=$identity"
+          } >> "$GITHUB_OUTPUT"
+          echo "### $CHANNEL $version from \`$REF\`" >> "$GITHUB_STEP_SUMMARY"
+
+  build:
+    name: Build and smoke-test (${{ matrix.os }})
+    needs: resolve
+    if: needs.resolve.outputs.due == 'true'
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            bundles: nsis
+          - os: macos-latest
+            bundles: app,dmg
+          - os: ubuntu-22.04
+            bundles: deb,appimage
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.resolve.outputs.version }}
+      IDENTITY: ${{ needs.resolve.outputs.identity }}
+      SOMMERFELD_VERSION: ${{ needs.resolve.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Linux libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus
+      - name: Build nec2c (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c
+      - name: Set up MinGW-w64 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          install: make mingw-w64-ucrt-x86_64-gcc
+      - name: Build nec2c (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c CC=gcc
+      - name: Stage the CLI and nec2c next to the app
+        run: bash scripts/prepare-app-sidecars.sh
+      - name: Identity and version
+        id: identity
+        run: |
+          overlay="assets/$IDENTITY/tauri.conf.json"
+          echo "product=$(jq -r .productName "$overlay")" >> "$GITHUB_OUTPUT"
+          echo "binary=$(jq -r .mainBinaryName "$overlay")" >> "$GITHUB_OUTPUT"
+          printf '{"version":"%s","bundle":{"createUpdaterArtifacts":true}}\n' "$VERSION" > "$RUNNER_TEMP/release.conf.json"
+      - name: Build the app and its installers
+        working-directory: app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          # macOS signing and notarization, once the Apple secrets exist (docs/operations/signing.md).
+          APPLE_CERTIFICATE: ${{ secrets.APPLE_CERTIFICATE }}
+          APPLE_CERTIFICATE_PASSWORD: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          APPLE_SIGNING_IDENTITY: ${{ secrets.APPLE_SIGNING_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
+          npm ci
+          # Unset empty signing variables, so an unsigned build stays unsigned.
+          for v in APPLE_CERTIFICATE APPLE_CERTIFICATE_PASSWORD APPLE_SIGNING_IDENTITY APPLE_ID APPLE_PASSWORD APPLE_TEAM_ID; do
+            [ -n "${!v}" ] || unset "$v"
+          done
+          npx tauri build --ci --bundles ${{ matrix.bundles }} \
+            --config "../assets/$IDENTITY/tauri.conf.json" \
+            --config "$RUNNER_TEMP/release.conf.json"
+      - name: Smoke test (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $installer = Get-ChildItem app/src-tauri/target/release/bundle/nsis/*-setup.exe | Select-Object -First 1
+          ./scripts/smoke/windows.ps1 -Installer $installer.FullName -Product "${{ steps.identity.outputs.product }}" -Binary "${{ steps.identity.outputs.binary }}" -Design "$PWD/tests/designs/ground-plane-915.sfd"
+      - name: Smoke test (macOS)
+        if: runner.os == 'macOS'
+        run: bash scripts/smoke/unix.sh app/src-tauri/target/release/bundle/dmg/*.dmg "${{ steps.identity.outputs.binary }}" "$PWD/tests/designs/ground-plane-915.sfd"
+      - name: Smoke test (Linux)
+        if: runner.os == 'Linux'
+        run: bash scripts/smoke/unix.sh app/src-tauri/target/release/bundle/appimage/*.AppImage "${{ steps.identity.outputs.binary }}" "$PWD/tests/designs/ground-plane-915.sfd"
+      - name: Standalone CLI archive
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          exe=""; case "$triple" in *windows*) exe=".exe";; esac
+          name="sommerfeld-cli-$VERSION-$triple"
+          mkdir -p "dist/$name"
+          cp "target/release/sommerfeld$exe" "dist/$name/sommerfeld$exe"
+          cp "target/nec2c/nec2c$exe" "dist/$name/"
+          cp -R LICENSES third-party-licenses "dist/$name/"
+          cd dist
+          if [ -n "$exe" ]; then 7z a -bd "$name.zip" "$name" >/dev/null; else tar czf "$name.tar.gz" "$name"; fi
+          rm -rf "$name"
+      - name: Collect release files
+        run: |
+          b=app/src-tauri/target/release/bundle
+          shopt -s nullglob
+          cp "$b"/nsis/*-setup.exe "$b"/nsis/*-setup.exe.sig dist/ 2>/dev/null || true
+          cp "$b"/dmg/*.dmg dist/ 2>/dev/null || true
+          cp "$b"/macos/*.app.tar.gz "$b"/macos/*.app.tar.gz.sig dist/ 2>/dev/null || true
+          cp "$b"/deb/*.deb dist/ 2>/dev/null || true
+          cp "$b"/appimage/*.AppImage "$b"/appimage/*.AppImage.sig dist/ 2>/dev/null || true
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish
+    needs: [resolve, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CHANNEL: ${{ needs.resolve.outputs.channel }}
+      VERSION: ${{ needs.resolve.outputs.version }}
+      TAG: ${{ needs.resolve.outputs.tag }}
+      REF: ${{ needs.resolve.outputs.ref }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.resolve.outputs.ref }}
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: dist
+          merge-multiple: true
+      - name: Release notes
+        env:
+          SIGNED: ${{ secrets.APPLE_CERTIFICATE != '' }}
+        run: |
+          # Generated from the merged pull requests and commits since the
+          # previous release on this channel; edit by hand afterwards if needed.
+          if [ "$CHANNEL" = stable ]; then pat='^v[0-9]+\.[0-9]+\.[0-9]+$'; else pat='-nightly\.'; fi
+          prev=$(gh release list --limit 100 --json tagName,isDraft --jq '.[] | select(.isDraft | not) | .tagName' \
+            | grep -E -e "$pat" | head -1 || true)
+          args=(-f tag_name="$TAG" -f target_commitish="$REF")
+          [ -n "$prev" ] && args+=(-f previous_tag_name="$prev")
+          gh api "repos/$GITHUB_REPOSITORY/releases/generate-notes" "${args[@]}" --jq .body > notes.md
+          {
+            echo
+            if [ "$SIGNED" = true ]; then
+              echo "Built from \`$REF\`."
+            else
+              echo "Built from \`$REF\`. The installers are not code-signed yet: on Windows choose **More info**, then **Run anyway**; on macOS right-click the app and choose **Open**."
+            fi
+          } >> notes.md
+          cat notes.md
+      - name: Create the release
+        run: |
+          case "$CHANNEL" in
+            nightly) flags=(--prerelease --latest=false --title "Sommerfeld Nightly $VERSION") ;;
+            preview) flags=(--draft --prerelease --latest=false --title "Sommerfeld Preview $VERSION") ;;
+            stable)  flags=(--latest --title "Sommerfeld $VERSION") ;;
+          esac
+          # GitHub stores spaces in asset names as dots; rename first so the feed's URLs match.
+          for f in dist/*" "*; do [ -e "$f" ] && mv "$f" "${f// /.}"; done
+          gh release create "$TAG" --target "$REF" --notes-file notes.md "${flags[@]}" dist/*
+      - name: Update feed
+        if: needs.resolve.outputs.channel != 'preview'
+        run: |
+          python3 scripts/release/update_feed.py --channel "$CHANNEL" --version "$VERSION" --tag "$TAG" \
+            --repo "$GITHUB_REPOSITORY" --assets dist --notes notes.md --out "$CHANNEL.json"
+          gh release view update-feed >/dev/null 2>&1 || \
+            gh release create update-feed --prerelease --latest=false --title "Update feed" \
+              --notes "The in-app updater reads nightly.json and stable.json from here. Not a release: don't download from it."
+          gh release upload update-feed "$CHANNEL.json" --clobber

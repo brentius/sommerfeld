@@ -1,0 +1,14 @@
+{
+  "productName": "Sommerfeld Dev",
+  "mainBinaryName": "SommerfeldDev",
+  "identifier": "org.sommerfeld.app.dev",
+  "bundle": {
+    "icon": [
+      "../../assets/dev/icons/32x32.png",
+      "../../assets/dev/icons/128x128.png",
+      "../../assets/dev/icons/128x128@2x.png",
+      "../../assets/dev/icons/icon.icns",
+      "../../assets/dev/icons/icon.ico"
+    ]
+  }
+}

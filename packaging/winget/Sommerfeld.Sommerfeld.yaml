@@ -1,0 +1,22 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+# Template: {{VERSION}}, {{URL}} and {{SHA256}} come from a stable release.
+PackageIdentifier: Sommerfeld.Sommerfeld
+PackageVersion: "{{VERSION}}"
+PackageLocale: en-US
+Publisher: The Sommerfeld contributors
+PackageName: Sommerfeld
+License: GPL-3.0-or-later
+LicenseUrl: https://github.com/brentius/sommerfeld/blob/main/LICENSES/GPL-3.0-or-later.txt
+ShortDescription: Open-source antenna engineering: parametric wire antennas with live results and trust checks.
+PackageUrl: https://github.com/brentius/sommerfeld
+Installers:
+  - Architecture: x64
+    InstallerType: nullsoft
+    Scope: user
+    InstallerUrl: "{{URL}}"
+    InstallerSha256: "{{SHA256}}"
+    FileExtensions: [sfd]
+    Commands: [sommerfeld]
+ManifestType: singleton
+ManifestVersion: 1.6.0

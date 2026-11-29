@@ -117,20 +117,20 @@ fn launcher_scripts_carry_the_marker() {
 #[test]
 fn launcher_never_overwrites_a_foreign_script() {
     let dir = tempfile::tempdir().unwrap();
-    let p = launcher_path(dir.path());
+    let p = launcher_path(dir.path(), "sommerfeld");
     std::fs::create_dir_all(p.parent().unwrap()).unwrap();
     std::fs::write(&p, "someone else's\n").unwrap();
     assert_eq!(
-        install(dir.path(), Path::new("/x/sommerfeld")).unwrap(),
+        install(dir.path(), "sommerfeld", Path::new("/x/sommerfeld")).unwrap(),
         None
     );
     std::fs::remove_file(&p).unwrap();
     assert_eq!(
-        install(dir.path(), Path::new("/x/sommerfeld")).unwrap(),
+        install(dir.path(), "sommerfeld", Path::new("/x/sommerfeld")).unwrap(),
         Some(p.clone())
     );
     // A moved app rewrites its own script.
-    install(dir.path(), Path::new("/y/sommerfeld")).unwrap();
+    install(dir.path(), "sommerfeld", Path::new("/y/sommerfeld")).unwrap();
     assert!(
         std::fs::read_to_string(&p)
             .unwrap()

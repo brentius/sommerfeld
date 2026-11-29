@@ -23,4 +23,12 @@ pub mod units;
 pub use diag::{Diagnostic, Severity};
 pub use model::Model;
 pub use resolve::{Resolved, resolve};
+
+/// Sommerfeld's version: the release version when the release workflow sets
+/// `SOMMERFELD_VERSION` at build time (for example `0.1.0-nightly.20261129.3`),
+/// else the crate version.
+pub const VERSION: &str = match option_env!("SOMMERFELD_VERSION") {
+    Some(v) => v,
+    None => env!("CARGO_PKG_VERSION"),
+};
 pub use span::{LineIndex, Span};

@@ -32,7 +32,7 @@ pub fn diagnostics(message: &str) -> String {
          OS: {os} ({arch})\n\
          Executable: {exe}\n\
          Arguments: {args:?}\n",
-        version = env!("CARGO_PKG_VERSION"),
+        version = sommerfeld_model::VERSION,
         os = std::env::consts::OS,
         arch = std::env::consts::ARCH,
         args = std::env::args().skip(1).collect::<Vec<_>>(),

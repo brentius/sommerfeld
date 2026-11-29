@@ -395,7 +395,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-analysis"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "sommerfeld-cache",
@@ -406,7 +406,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-cache"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "rmp-serde",
  "serde",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-cli"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "clap",
  "serde",
@@ -434,14 +434,14 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-engine"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
 ]
 
 [[package]]
 name = "sommerfeld-io"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "sommerfeld-analysis",
  "sommerfeld-engine",
@@ -452,7 +452,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-mesh"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "sommerfeld-engine",
@@ -461,7 +461,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-model"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "serde",
  "toml_edit",
@@ -469,7 +469,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-nec2"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "sha2",
  "sommerfeld-engine",
@@ -478,7 +478,7 @@ dependencies = [
 
 [[package]]
 name = "sommerfeld-vcs"
-version = "0.0.0"
+version = "0.1.0"
 
 [[package]]
 name = "strsim"

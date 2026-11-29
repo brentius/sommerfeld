@@ -27,7 +27,7 @@ pub(crate) const EXIT_USAGE: u8 = 2;
 #[derive(Parser)]
 #[command(
     name = "sommerfeld",
-    version,
+    version = sommerfeld_model::VERSION,
     about = "Antenna engineering from the command line"
 )]
 struct Cli {

@@ -31,6 +31,13 @@ allow = [
   "Zlib",
 ]
 
+# Mozilla's root certificate list, used by the updater's HTTPS client. CDLA-Permissive-2.0
+# is a permissive data licence (keep its text with the data, which the bundled
+# third-party notices do), compatible with the scheme above; allowed for this crate only.
+exceptions = [
+  { name = "webpki-root-certs", allow = ["CDLA-Permissive-2.0"] },
+]
+
 [licenses.private]
 # Workspace crates are licensed by their own Cargo.toml and checked by REUSE.
 ignore = true

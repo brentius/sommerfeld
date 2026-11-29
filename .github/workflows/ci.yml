@@ -159,6 +159,9 @@ jobs:
           cargo fmt --check
           cargo clippy --all-targets -- -D warnings
           cargo test
+      - name: Third-party licence notices are current
+        if: runner.os == 'Linux'
+        run: python3 scripts/licenses/generate.py --check
       - name: Licences of the app's Rust dependencies
         if: runner.os == 'Linux'
         uses: EmbarkStudios/cargo-deny-action@v2
@@ -197,7 +200,7 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev xvfb dbus
       - name: Build nec2c (Linux, macOS)
         if: runner.os != 'Windows'
         run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c
@@ -224,7 +227,9 @@ jobs:
           [ -f "$exe.exe" ] && exe="$exe.exe"
           py=$(command -v python || command -v python3)
           probe="$py scripts/startup-probe.py $exe tests/designs/ground-plane-915.sfd --runs 5"
-          if [ "$RUNNER_OS" = Linux ]; then xvfb-run -a $probe; else $probe; fi
+          # Linux: a session bus, as on a desktop (the single-instance lock uses D-Bus; without
+          # one, connecting times out after 25 s).
+          if [ "$RUNNER_OS" = Linux ]; then dbus-run-session -- xvfb-run -a $probe; else $probe; fi
       - uses: actions/upload-artifact@v4
         with:
           name: sommerfeld-${{ matrix.os }}-unsigned

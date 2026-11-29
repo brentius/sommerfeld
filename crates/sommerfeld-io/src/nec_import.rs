@@ -855,7 +855,7 @@ fn write_sfd(d: &Deck, name: &str) -> String {
     let _ = writeln!(
         s,
         "# Imported from {name} by Sommerfeld {}.",
-        env!("CARGO_PKG_VERSION")
+        sommerfeld_model::VERSION
     );
     for w in &d.warnings {
         let _ = writeln!(s, "# Note: {w}");

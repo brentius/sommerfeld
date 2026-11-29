@@ -32,4 +32,14 @@ requestAnimationFrame(() => requestAnimationFrame(reveal));
 // so there the frames never come: shortly after React's first commit, show
 // the window anyway (it paints on the theme-matched background straight away).
 // WebView2 keeps rendering while hidden and gets there first.
-window.addEventListener("sommerfeld-first-commit", () => setTimeout(reveal, 60), { once: true });
+// Not a timer: WebKit stretches timers in hidden windows to about a second.
+// A message-channel task runs as soon as the commit's work is done.
+window.addEventListener(
+  "sommerfeld-first-commit",
+  () => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = reveal;
+    channel.port2.postMessage(null);
+  },
+  { once: true },
+);

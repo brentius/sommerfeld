@@ -10,6 +10,7 @@ import { Inspector } from "./components/Inspector";
 import { Table } from "./components/Table";
 import { TextView, type TextViewHandle } from "./components/TextView";
 import { Problems } from "./components/Problems";
+import { UpdatePill, UpdatesDialog, useUpdates } from "./components/Updates";
 import { commands, type CliStatus_Serialize } from "./bindings";
 import { frequency } from "./util";
 
@@ -17,7 +18,7 @@ type Tab = "table" | "text" | "problems";
 
 type Command = { id: string; title: string; keys?: string; run: () => void };
 
-function useCommands(setTab: (t: Tab) => void): Command[] {
+function useCommands(setTab: (t: Tab) => void, openUpdates: () => void): Command[] {
   const { actions } = useStore();
   return [
     { id: "new", title: "New design", keys: "Ctrl+N", run: actions.newProject },
@@ -29,6 +30,15 @@ function useCommands(setTab: (t: Tab) => void): Command[] {
     { id: "table", title: "Show the table", run: () => setTab("table") },
     { id: "text", title: "Show the text", run: () => setTab("text") },
     { id: "problems", title: "Show problems", run: () => setTab("problems") },
+    { id: "updates", title: "Updates and version", run: openUpdates },
+    {
+      id: "check-updates",
+      title: "Check for updates",
+      run: () => {
+        void commands.updateCheck();
+        openUpdates();
+      },
+    },
   ];
 }
 
@@ -99,7 +109,9 @@ function Shell() {
   const [tab, setTab] = useState<Tab>("table");
   const [palette, setPalette] = useState(false);
   const text = useRef<TextViewHandle>(null);
-  const cmds = useCommands(setTab);
+  const [updatesOpen, setUpdatesOpen] = useState(false);
+  const updates = useUpdates();
+  const cmds = useCommands(setTab, () => setUpdatesOpen(true));
 
   // Tells main.tsx the real layout is in the DOM (see the reveal there).
   useEffect(() => void window.dispatchEvent(new Event("sommerfeld-first-commit")), []);
@@ -236,11 +248,13 @@ function Shell() {
         <span className={counts.e ? "bad" : ""}>{counts.e} errors</span>
         <span className={counts.w ? "warnc" : ""}>{counts.w} warnings</span>
         <span className="spacer" />
+        <UpdatePill state={updates.state} onOpen={() => setUpdatesOpen(true)} />
         <span className="muted path" title={project?.path ?? undefined}>
           {project?.path ?? "not saved"}
         </span>
       </footer>
       {palette && <Palette commands={cmds} onClose={() => setPalette(false)} />}
+      {updatesOpen && <UpdatesDialog state={updates.state} info={updates.info} onClose={() => setUpdatesOpen(false)} />}
       {choice && (
         <div className="palette-backdrop" onClick={() => choice.pick(null)}>
           <div className="palette chooser" role="dialog" aria-label="Choose a parameter" onClick={(e) => e.stopPropagation()}>
