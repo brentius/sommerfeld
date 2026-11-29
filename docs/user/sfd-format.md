@@ -111,7 +111,7 @@ Applied in file order to the listed `wires` (ids of wires, arcs or helices). A b
 A trap is a `parallel_rlc` load.
 
 ### `[[tline]]`
-`id`, `from`, `to`, `z0`, `length` and `velocity_factor` (default 1). Each end is a source id (`"port1"`) or `{ wire = "...", at = ... }`. `loss` is reserved: NEC-2 transmission lines are lossless.
+`id`, `from`, `to`, `z0`, `length`, `velocity_factor` (default 1) and `crossed` (default `false`; a crossed line swaps its conductors, reversing the phase, as in log-periodic feeds). Each end is a source id (`"port1"`) or `{ wire = "...", at = ... }`. `loss` is reserved: NEC-2 transmission lines are lossless.
 
 ### `[ground]`
 | Key | Meaning |
@@ -127,10 +127,40 @@ The ground is the plane z = 0.
 `density` is `coarse`, `standard` (the default) or `fine` (10, 20 or 40 segments per wavelength at the highest analysis frequency), or `"lambda/N"`. `overrides = { radiator = "fine" }` sets the density of single elements (a base id also covers its copies).
 
 ### `[[analysis]]`
-`id` and `kind`. A `sweep` has `from`, `to`, `points`, `outputs` (from `impedance`, `currents`, `far_field`; default `["impedance"]`) and an optional `far_field = { theta_step = "5 deg", phi_step = "5 deg" }`. `param_sweep` and `optimize` (v0.2) and `convergence` (M3) are accepted but their settings are not checked yet.
+`id` and `kind`. A `sweep` has `from`, `to`, `points`, `outputs` (from `impedance`, `currents`, `far_field`; default `["impedance"]`) and an optional `far_field = { theta_step = "5 deg", phi_step = "5 deg" }`.
+
+A `convergence` analysis names the sweep it checks with `of`, and optionally a density `factor` (default 2; use 4 for a deep check). `sommerfeld check --goals` re-solves that sweep's band edges and centre on a mesh `factor` times denser.
+
+`param_sweep` and `optimize` (v0.2) are accepted but their settings are not checked yet.
 
 ### `[[goal]]`
-`analysis`, `metric`, `port` (a source id, if the metric needs one), `op` (`<= >= < > ==`), `value`, `weight` (default 1) and `band = ["from", "to"]`. Known metrics: `swr return_loss impedance_real impedance_imag gain directivity front_to_back efficiency beamwidth`.
+| Key | Meaning | Default |
+|---|---|---|
+| `analysis` | The sweep it applies to | required |
+| `metric` | What is measured (below) | required |
+| `port` | The source, for port metrics | the only source, if there is one |
+| `op` | `<=`, `>=`, `<`, `>` or `==` | required |
+| `value` | The target, in the metric's unit | required |
+| `tolerance` | For `==`, the allowed difference | 1% of `value` |
+| `band` | `["from", "to"]`: only these frequencies of the sweep | the whole sweep |
+| `reduce` | `"worst"` (every frequency must meet the goal) or `"mean"` | `"worst"` |
+| `weight` | Weight for the optimizer (v0.2) | 1 |
+
+Metrics:
+
+| Metric | Unit |
+|---|---|
+| `swr` | ratio, relative to the port's `z0` |
+| `return_loss` | dB |
+| `impedance_real`, `impedance_imag` | ohm |
+| `gain`, `directivity` | dBi (peak) |
+| `rhcp_gain`, `lhcp_gain` | dBic (peak circular components) |
+| `efficiency` | ratio, 0 to 1 |
+| `front_to_back` | dB (peak against the opposite azimuth at the same elevation) |
+| `beamwidth`, `beamwidth_elevation` | angle: half-power width in azimuth, or in elevation, at the peak |
+| `takeoff_angle` | angle: elevation of the peak above the horizon |
+
+Pattern metrics need the far field; `check --goals` requests it automatically.
 
 ### Reserved for later engines
 `[[surface]]`, `[[dielectric]]`, wire `insulation`, transmission-line `loss` and wires below real ground are accepted so files keep working, and reported as unsupported by the NEC-2 engine.

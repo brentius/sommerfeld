@@ -7,8 +7,10 @@
 //! (spec section 8). Exit codes: 0 means OK, 1 means the design has errors,
 //! 2 means a usage or I/O error.
 
+mod goals;
 mod report;
 mod solve;
+mod validate;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -42,9 +44,16 @@ enum Commands {
         /// Print the result as JSON.
         #[arg(long)]
         json: bool,
-        /// Also solve the design and check its goals (arrives in M3).
+        /// Also solve the design, check its goals, and run the trust checks
+        /// (energy balance, Average Gain Test, convergence).
         #[arg(long)]
         goals: bool,
+        /// With --goals: don't read or write the results cache.
+        #[arg(long)]
+        no_cache: bool,
+        /// With --goals: number of nec2c worker processes.
+        #[arg(long)]
+        workers: Option<usize>,
     },
     /// Show a design with every expression evaluated and transform applied (SI units in JSON).
     Resolve {
@@ -128,18 +137,44 @@ enum Commands {
         #[arg(long)]
         workers: Option<usize>,
     },
+    /// Convert a NEC-2 deck (.nec, with 4nec2 SY symbols) to a .sfd design.
+    Convert {
+        /// The NEC deck.
+        input: PathBuf,
+        /// The .sfd file to write (default: stdout).
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Run the validation suite against reference values, on nec2c and necpp.
+    Validate {
+        /// Only this case (a file name in the suite, without .sfd).
+        #[arg(long)]
+        case: Option<String>,
+        /// The suite's directory.
+        #[arg(long, default_value = "validation")]
+        dir: PathBuf,
+        /// Print the result as JSON.
+        #[arg(long)]
+        json: bool,
+    },
     /// List the available engines and their versions.
     Engines,
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command {
-        Commands::Check { file, json, goals } => {
+        Commands::Check {
+            file,
+            json,
+            goals,
+            no_cache,
+            workers,
+        } => {
             if goals {
-                eprintln!("error: `check --goals` needs the solver, which arrives in milestone M3");
-                return ExitCode::from(EXIT_USAGE);
+                goals::check_goals(&file, json, no_cache, workers)
+            } else {
+                run(&file, json, Stage::Check)
             }
-            run(&file, json, Stage::Check)
         }
         Commands::Resolve { file, json } => run(&file, json, Stage::Resolve),
         Commands::Mesh { file, json } => run(&file, json, Stage::Mesh),
@@ -192,6 +227,8 @@ fn main() -> ExitCode {
                 workers,
             },
         ),
+        Commands::Convert { input, output } => convert(&input, output.as_deref()),
+        Commands::Validate { case, dir, json } => validate::validate(&dir, case.as_deref(), json),
         Commands::Engines => engines(),
     }
 }
@@ -270,6 +307,62 @@ fn run(file: &Path, json: bool, stage: Stage) -> ExitCode {
         ExitCode::from(EXIT_ERRORS)
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn convert(input: &Path, output: Option<&Path>) -> ExitCode {
+    let bytes = match std::fs::read(input) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("error: can't read {}: {e}", input.display());
+            return ExitCode::from(EXIT_USAGE);
+        }
+    };
+    // Decks are often Latin-1 or Windows-1252; comments may hold such bytes.
+    let text = String::from_utf8(bytes.clone())
+        .unwrap_or_else(|_| bytes.iter().map(|&b| b as char).collect());
+    let name = input
+        .file_stem()
+        .map_or("imported".into(), |s| s.to_string_lossy().into_owned());
+    match sommerfeld_io::nec_import::import(&text, &name) {
+        Ok(imp) => {
+            for w in &imp.warnings {
+                eprintln!("warning: {w}");
+            }
+            // Check what we wrote, so a bad conversion never goes unnoticed.
+            let r = resolve(&imp.sfd);
+            if let Some(d) = r
+                .diagnostics
+                .iter()
+                .find(|d| d.severity == sommerfeld_model::Severity::Error)
+            {
+                eprintln!(
+                    "error: the converted design doesn't resolve ({}); please report this with the deck",
+                    d.message
+                );
+                return ExitCode::from(EXIT_ERRORS);
+            }
+            match output {
+                Some(p) => match std::fs::write(p, &imp.sfd) {
+                    Ok(()) => {
+                        eprintln!("wrote {}", p.display());
+                        ExitCode::SUCCESS
+                    }
+                    Err(e) => {
+                        eprintln!("error: can't write {}: {e}", p.display());
+                        ExitCode::from(EXIT_USAGE)
+                    }
+                },
+                None => {
+                    print!("{}", imp.sfd);
+                    ExitCode::SUCCESS
+                }
+            }
+        }
+        Err(e) => {
+            eprintln!("error: {}:{}: {}", input.display(), e.line, e.message);
+            ExitCode::from(EXIT_ERRORS)
+        }
     }
 }
 

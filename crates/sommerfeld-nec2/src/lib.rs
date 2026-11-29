@@ -19,11 +19,13 @@ pub mod deck;
 mod engine;
 pub mod locate;
 pub mod machine;
+pub mod necpp;
 pub mod parse;
 pub mod run;
 pub mod worker;
 
 pub use engine::Nec2Engine;
+pub use necpp::{NecppEngine, locate_necpp};
 
 pub use locate::{LocateError, locate_nec2c};
 pub use run::{RunError, RunOutput, run_deck};

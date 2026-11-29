@@ -1,0 +1,13 @@
+CM A 3-element Yagi for 50 MHz with symbols, scaled in mm by GS,
+CM and a copy made with GM.
+CE
+SY refl=3000, drv=2850, dir=2700, sp=1200, r=6
+GW 1 21 0 -refl/2 0 0 refl/2 0 r
+GW 2 21 sp -drv/2 0 sp drv/2 0 r
+GW 3 21 2*sp -dir/2 0 2*sp dir/2 0 r
+GS 0 0 0.001
+GE 0
+EX 0 2 11 0 1 0
+FR 0 5 0 0 49 0.5
+RP 0 37 72 1000 0 0 5 5
+EN

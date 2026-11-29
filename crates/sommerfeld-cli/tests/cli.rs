@@ -100,9 +100,8 @@ fn usage_and_io_errors_exit_2() {
         Some(2)
     );
     assert_eq!(sommerfeld(&["frobnicate"]).status.code(), Some(2));
-    let file = designs().join("ground-plane-915.sfd");
     assert_eq!(
-        sommerfeld(&["check", "--goals", file.to_str().unwrap()])
+        sommerfeld(&["check", "--goals", "no-such-file.sfd"])
             .status
             .code(),
         Some(2)
@@ -281,4 +280,112 @@ fn export_writes_touchstone_and_csv() {
         (s[1] - row[3]).abs() < 1e-9 && (s[2] - row[4]).abs() < 1e-9,
         "{s:?} vs {row:?}"
     );
+}
+
+// ------------------------------------------------------------------ M3: goals, validation, import
+
+#[test]
+fn check_goals_passes_a_validation_case() {
+    if !have_nec2c() {
+        return;
+    }
+    let text =
+        std::fs::read_to_string(designs().join("../../validation/dipole-half-wave.sfd")).unwrap();
+    let (_dir, path) = write_temp("dipole.sfd", &text);
+    let v = json(&sommerfeld(&[
+        "check",
+        "--goals",
+        "--json",
+        path.to_str().unwrap(),
+    ]));
+    assert_eq!(v["ok"], true, "{v:#}");
+    let ver = &v["verification"][0];
+    assert_eq!(ver["goals"].as_array().unwrap().len(), 4);
+    assert!(
+        ver["goals"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|g| g["passed"] == true)
+    );
+    assert_eq!(ver["energy_balance"]["passed"], true);
+    assert_eq!(ver["average_gain"]["passed"], true);
+    assert_eq!(ver["convergence"]["Ok"]["converged"], true);
+}
+
+#[test]
+fn check_goals_fails_on_a_missed_goal() {
+    if !have_nec2c() {
+        return;
+    }
+    let text = std::fs::read_to_string(designs().join("ground-plane-915.sfd")).unwrap();
+    let (_dir, path) = write_temp("gp.sfd", &text);
+    let out = sommerfeld(&["check", "--goals", path.to_str().unwrap()]);
+    assert_eq!(out.status.code(), Some(1));
+    let text = String::from_utf8_lossy(&out.stdout);
+    assert!(text.contains("error[goal-failed]"), "{text}");
+    // The spec example also fails the energy balance (five wires at the feed).
+    assert!(text.contains("error[energy-balance]"), "{text}");
+}
+
+#[test]
+fn convert_imports_a_symbolic_deck() {
+    let deck = designs().join("../corpus/sy-yagi.nec");
+    let (dir, _) = write_temp("x", "");
+    let out_path = dir.path().join("yagi.sfd");
+    let out = sommerfeld(&[
+        "convert",
+        deck.to_str().unwrap(),
+        "-o",
+        out_path.to_str().unwrap(),
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let sfd = std::fs::read_to_string(&out_path).unwrap();
+    assert!(sfd.contains("units = \"mm\""), "{sfd}");
+    assert!(sfd.contains("refl = \"3000.0\""), "{sfd}");
+    assert!(sfd.contains("from = [0.0, \"-refl/2.0\", 0.0]"), "{sfd}");
+    // The converted design checks cleanly.
+    assert_eq!(
+        sommerfeld(&["check", out_path.to_str().unwrap()])
+            .status
+            .code(),
+        Some(0)
+    );
+    let bad = write_temp("bad.nec", "CM x\nCE\nSP 0 0 0 0 0 0 0 1\nEN\n");
+    assert_eq!(
+        sommerfeld(&["convert", bad.1.to_str().unwrap()])
+            .status
+            .code(),
+        Some(1)
+    );
+}
+
+#[test]
+fn validate_runs_a_case() {
+    if !have_nec2c() {
+        return;
+    }
+    let dir = designs().join("../../validation");
+    let out = sommerfeld(&[
+        "validate",
+        "--dir",
+        dir.to_str().unwrap(),
+        "--case",
+        "loop-small",
+        "--json",
+    ]);
+    assert_eq!(
+        out.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&out.stdout)
+    );
+    let v = json(&out);
+    assert_eq!(v["schema"], "sommerfeld.validate/1");
+    assert_eq!(v["passed"], 1);
 }

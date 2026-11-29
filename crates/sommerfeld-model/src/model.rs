@@ -326,6 +326,8 @@ pub struct Tline {
     pub length: f64,
     /// Velocity factor, 0 to 1.
     pub velocity_factor: f64,
+    /// Whether the line is crossed (the conductors swap, reversing the phase).
+    pub crossed: bool,
     /// Where it is defined.
     #[serde(skip)]
     pub span: Span,
@@ -436,9 +438,23 @@ pub struct Analysis {
     pub outputs: Vec<String>,
     /// Far-field sampling, if requested.
     pub far_field: Option<FarField>,
+    /// For a convergence analysis, what it checks.
+    pub convergence: Option<ConvergenceSpec>,
     /// Where it is defined.
     #[serde(skip)]
     pub span: Span,
+}
+
+/// A convergence analysis: re-solve the sweep `of` on a mesh `factor` times denser.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+pub struct ConvergenceSpec {
+    /// The sweep it checks.
+    pub of: String,
+    /// The density factor (2 by default).
+    pub factor: f64,
+    /// Where `of` is written.
+    #[serde(skip)]
+    pub of_span: Span,
 }
 
 /// A goal.
@@ -458,6 +474,11 @@ pub struct Goal {
     pub weight: f64,
     /// A sub-band `[from, to]` in Hz, if given.
     pub band: Option<[f64; 2]>,
+    /// How values across the band are combined: `"worst"` (every frequency
+    /// must meet the goal) or `"mean"`.
+    pub reduce: String,
+    /// For `==`: the allowed difference (SI); default 1% of the target.
+    pub tolerance: Option<f64>,
     /// Where it is defined.
     #[serde(skip)]
     pub span: Span,

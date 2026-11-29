@@ -15,6 +15,10 @@ publish = false
 sommerfeld-analysis.workspace = true
 sommerfeld-engine.workspace = true
 sommerfeld-mesh.workspace = true
+sommerfeld-model.workspace = true
+
+[dev-dependencies]
+sommerfeld-nec2.workspace = true
 
 [lints]
 workspace = true

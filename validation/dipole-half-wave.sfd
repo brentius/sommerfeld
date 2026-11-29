@@ -1,0 +1,71 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+sommerfeld = "0.1"
+
+[design]
+name        = "Validation: thin half-wave dipole in free space"
+description = """
+A centre-fed dipole, exactly half a wavelength long, radius 1e-5 wavelengths.
+Reference: the induced-EMF impedance of an infinitely thin half-wave dipole,
+Z = 73.1 + j42.5 ohm, and its gain, 2.15 dBi (Balanis, Antenna Theory,
+4th ed., section 4.6). The impedance is the limit for vanishing radius: a
+real wire has a higher resistance, approaching 73.1 ohm from above as the
+radius shrinks (NEC-2 gives 87.7, 79.7 and 77.7 ohm for radii of 1e-3, 1e-4
+and 1e-5 wavelengths). So R is checked against the band 73.1 to 80 ohm, X
+against 42.5 +/- 4 ohm, and the gain against 2.15 dBi +/- 0.05 dB.
+"""
+frequency = "299.792458 MHz"   # wavelength 1 m
+units     = "m"
+
+[params]
+len = "0.5*lambda"
+a   = "1e-5*lambda"
+
+[[wire]]
+id     = "dipole"
+from   = [0, "-len/2", 0]
+to     = [0, "len/2", 0]
+radius = "a"
+
+[[source]]
+id   = "feed"
+wire = "dipole"
+at   = "center"
+
+[mesh]
+density = "fine"
+
+[[analysis]]
+id      = "f0"
+kind    = "sweep"
+from    = "299.792458 MHz"
+to      = "299.792458 MHz"
+points  = 1
+outputs = ["impedance", "far_field"]
+
+[[goal]]
+analysis = "f0"
+metric   = "impedance_real"
+op       = ">="
+value    = 73.1
+
+[[goal]]
+analysis = "f0"
+metric   = "impedance_real"
+op       = "<="
+value    = 80
+
+[[goal]]
+analysis  = "f0"
+metric    = "impedance_imag"
+op        = "=="
+value     = 42.5
+tolerance = 4
+
+[[goal]]
+analysis  = "f0"
+metric    = "gain"
+op        = "=="
+value     = 2.15
+tolerance = 0.05

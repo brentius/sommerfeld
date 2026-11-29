@@ -1981,6 +1981,7 @@ impl<'s> Resolver<'s> {
                     "length",
                     "velocity_factor",
                     "loss",
+                    "crossed",
                 ],
             );
             let id = self.id(t, false);
@@ -1988,6 +1989,7 @@ impl<'s> Resolver<'s> {
             let to = self.tline_end(t, "to", elements, sources);
             let z0 = self.positive(t, "z0", Want::Impedance, true);
             let length = self.req_value(t, "length", Want::Length);
+            let crossed = self.bool(t, "crossed", false);
             if length.is_some_and(|l| l < 0.0) {
                 let span = t.span("length");
                 self.err(
@@ -2033,6 +2035,7 @@ impl<'s> Resolver<'s> {
                 z0,
                 length,
                 velocity_factor,
+                crossed,
                 span: id_span,
             });
         }
@@ -2272,6 +2275,7 @@ impl<'s> Resolver<'s> {
             let mut sweep = None;
             let mut outputs = vec!["impedance".to_string()];
             let mut far_field = None;
+            let mut convergence = None;
             if kind == AnalysisKind::Sweep {
                 self.keys(
                     t,
@@ -2370,13 +2374,35 @@ impl<'s> Resolver<'s> {
                     }
                     _ => continue,
                 }
+            } else if kind == AnalysisKind::Convergence {
+                self.keys(t, &["id", "kind", "of", "factor"]);
+                let of = self.req_string(t, "of").map(str::to_string);
+                let factor = if t.get("factor").is_some() {
+                    self.value(t, "factor", Want::Number)
+                } else {
+                    Some(2.0)
+                };
+                if factor.is_some_and(|f| f <= 1.0) {
+                    let span = t.span("factor");
+                    self.err(
+                        "invalid-value",
+                        "the convergence factor must be greater than 1",
+                        span,
+                    );
+                }
+                match (of, factor) {
+                    (Some(of), Some(factor)) => {
+                        convergence = Some(ConvergenceSpec {
+                            of,
+                            factor,
+                            of_span: t.span("of").unwrap_or_default(),
+                        })
+                    }
+                    _ => continue,
+                }
             } else {
                 let span = t.key_span("kind");
-                let when = if kind == AnalysisKind::Convergence {
-                    "M3"
-                } else {
-                    "v0.2"
-                };
+                let when = "v0.2";
                 self.diags.push(
                     Diagnostic::info(
                         "not-checked-yet",
@@ -2399,8 +2425,29 @@ impl<'s> Resolver<'s> {
                 sweep,
                 outputs,
                 far_field,
+                convergence,
                 span: id_span,
             });
+        }
+        // A convergence analysis must name a sweep.
+        let sweeps: Vec<String> = out
+            .iter()
+            .filter(|a| a.kind == AnalysisKind::Sweep)
+            .map(|a| a.id.clone())
+            .collect();
+        for a in &out {
+            if let Some(c) = &a.convergence
+                && !sweeps.contains(&c.of)
+            {
+                self.err(
+                    "unknown-reference",
+                    format!(
+                        "convergence analysis '{}' checks '{}', which is not a sweep",
+                        a.id, c.of
+                    ),
+                    Some(c.of_span),
+                );
+            }
         }
         out
     }
@@ -2416,7 +2463,12 @@ impl<'s> Resolver<'s> {
             "front_to_back",
             "efficiency",
             "beamwidth",
+            "beamwidth_elevation",
+            "takeoff_angle",
+            "rhcp_gain",
+            "lhcp_gain",
         ];
+        const PORT_METRICS: &[&str] = &["swr", "return_loss", "impedance_real", "impedance_imag"];
         let mut out = Vec::new();
         let Some(list) = root.get("goal").and_then(tables) else {
             return out;
@@ -2427,7 +2479,15 @@ impl<'s> Resolver<'s> {
             self.keys(
                 t,
                 &[
-                    "analysis", "metric", "port", "op", "value", "weight", "band",
+                    "analysis",
+                    "metric",
+                    "port",
+                    "op",
+                    "value",
+                    "weight",
+                    "band",
+                    "reduce",
+                    "tolerance",
                 ],
             );
             let analysis = self.req_string(t, "analysis").and_then(|a| {
@@ -2461,7 +2521,23 @@ impl<'s> Resolver<'s> {
                 }
                 m.to_string()
             });
+            let needs_port = metric.as_deref().is_some_and(|m| PORT_METRICS.contains(&m));
             let port = match t.get("port") {
+                // With a single source, a port metric uses it.
+                None if needs_port && sources.len() == 1 => Some(Some(sources[0].id.clone())),
+                None if needs_port => {
+                    let span = t.span;
+                    self.err(
+                        "missing-key",
+                        format!(
+                            "{} needs 'port': the design has {} sources",
+                            t.ctx,
+                            sources.len()
+                        ),
+                        span,
+                    );
+                    None
+                }
                 None => Some(None),
                 Some(_) => self.string(t, "port").and_then(|p| {
                     if sources.iter().any(|s| s.id == p) {
@@ -2488,6 +2564,19 @@ impl<'s> Resolver<'s> {
                 self.positive(t, "weight", Want::Number, false)
             } else {
                 Some(1.0)
+            };
+            let reduce = if t.get("reduce").is_some() {
+                self.enum_str(t, "reduce", &["worst", "mean"])
+                    .unwrap_or("worst")
+            } else {
+                "worst"
+            };
+            let tolerance = match t.get("tolerance") {
+                None => None,
+                Some(item) => {
+                    let p = self.parse_item(item, t.span("tolerance"), "the goal's tolerance");
+                    p.and_then(|p| self.eval(&p)).map(|q| q.value.abs())
+                }
             };
             let band = match t.get("band") {
                 None => Some(None),
@@ -2559,6 +2648,8 @@ impl<'s> Resolver<'s> {
                 value,
                 weight,
                 band,
+                reduce: reduce.to_string(),
+                tolerance,
                 span: t.span.unwrap_or_default(),
             });
         }

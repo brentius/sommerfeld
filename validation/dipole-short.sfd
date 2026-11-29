@@ -1,0 +1,59 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+sommerfeld = "0.1"
+
+[design]
+name        = "Validation: short dipole"
+description = """
+A centre-fed dipole 0.1 wavelengths long, radius 1e-5 wavelengths, 21
+segments. A short dipole has a nearly triangular current, and its radiation
+resistance is R = 20 pi^2 (L/lambda)^2 = 1.974 ohm (Balanis, Antenna Theory,
+4th ed., section 4.3), checked within 5%, and its gain is 1.76 dBi
+(directivity 1.5), within 0.05 dB.
+
+With an impedance this reactive (about -j2800 ohm), NEC-2's delta-gap
+source makes R drift slowly with segmentation (2.13, 2.02, 1.96 and 1.92 ohm
+at 11, 21, 41 and 81 segments) while |Z| converges. A much shorter dipole
+(0.02 wavelength) is worse still and is not a useful reference.
+"""
+frequency = "299.792458 MHz"
+units     = "m"
+
+[params]
+len = "0.1*lambda"
+a   = "1e-5*lambda"
+
+[[wire]]
+id       = "dipole"
+from     = [0, "-len/2", 0]
+to       = [0, "len/2", 0]
+radius   = "a"
+segments = 21
+
+[[source]]
+id   = "feed"
+wire = "dipole"
+at   = "center"
+
+[[analysis]]
+id      = "f0"
+kind    = "sweep"
+from    = "299.792458 MHz"
+to      = "299.792458 MHz"
+points  = 1
+outputs = ["impedance", "far_field"]
+
+[[goal]]
+analysis  = "f0"
+metric    = "impedance_real"
+op        = "=="
+value     = "20*pi^2*0.1^2"
+tolerance = "0.05*20*pi^2*0.1^2"
+
+[[goal]]
+analysis  = "f0"
+metric    = "gain"
+op        = "=="
+value     = 1.76
+tolerance = 0.05

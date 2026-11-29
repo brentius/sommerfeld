@@ -1,6 +1,6 @@
 # Solving and exporting
 
-`sommerfeld solve`, `deck` and `export` run the design's checks first and refuse to continue if there are errors (see [checks.md](checks.md)). Warnings are printed to stderr; results go to stdout or files.
+`sommerfeld solve`, `deck`, `export` and `check --goals` run the design's checks first and refuse to continue if there are errors (see [checks.md](checks.md)). Warnings are printed to stderr; results go to stdout or files.
 
 All three use one analysis: the one named with `--analysis <id>`, or else the first `sweep` in the file.
 
@@ -41,6 +41,24 @@ Writes the NEC-2 card deck for the analysis. It runs unchanged in stock nec2c (o
 Several can be given at once. For an N-port design, the S-parameters come from N solves, each driving one port at 1 V with the other sources shorted. Touchstone 1.1 allows one reference impedance, so every port must have the same `z0`.
 
 Gain, directivity and other pattern figures are not computed yet (milestone M3); the far-field CSV holds the raw fields they will be computed from.
+
+## `sommerfeld check --goals design.sfd`
+
+Checks the design, solves each analysis that has `[[goal]]`s (or the first sweep), and reports:
+
+- each goal, pass or fail, with the worst frequency;
+- the **energy balance** and the **Average Gain Test** at the centre frequency (solved with a full-sphere far field);
+- the **convergence check**: the band edges and centre re-solved on a twice-as-dense mesh.
+
+A failed goal, energy balance or Average Gain Test is an error, so `check --goals` exits with status 1; that makes it an antenna regression test for CI. Not being converged is a warning. See [checks.md](checks.md#after-solving-goals-and-trust-checks) and `--json` for the full results.
+
+## `sommerfeld convert old.nec -o new.sfd`
+
+Imports a NEC-2 deck. 4nec2 `SY` symbols become `[params]` and fields that use them stay symbolic. `GW` and `GA` become wires and arcs with the deck's segment counts; `GH` helices, and anything moved or copied by `GM`, `GR` or `GX`, become explicit straight wires (exactly the deck's geometry). `GS` becomes the design's `units` when it scales by a unit such as mm. Ground, voltage sources, loads (types 0, 1, 4, 5), transmission lines, linear frequency sweeps and radiation patterns are translated; `CM` comments become the description. Cards that only affect printing or solver options are dropped with a warning, and anything that can't be represented (patches, non-voltage sources, tapered wires, ...) is an error naming the line.
+
+## `sommerfeld validate`
+
+Runs the validation suite in `validation/` on nec2c and, if it is built (`scripts/build-necpp.sh`), cross-checks it on necpp. See [validation.md](validation.md).
 
 ## The results cache
 

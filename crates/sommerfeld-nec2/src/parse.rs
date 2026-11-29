@@ -47,19 +47,57 @@ pub struct FrequencyRaw {
     pub ports: Vec<PortRaw>,
     /// The far-field table, if one was requested.
     pub far_field: Vec<FarFieldRaw>,
+    /// The power budget: input, structure loss, network loss (watts).
+    pub power: (f64, f64, f64),
 }
 
 /// Parses nec2c output into one record per frequency.
 pub fn parse_output(text: &str) -> Vec<FrequencyRaw> {
     let mut out: Vec<FrequencyRaw> = Vec::new();
     // Patch 0003's @SFD lines are interleaved with the tables; skip them here.
-    let mut lines = text
+    let lines: Vec<&str> = text
         .lines()
         .filter(|l| !l.trim_start().starts_with("@SFD"))
-        .peekable();
-    while let Some(line) = lines.next() {
-        let t = line.trim();
-        if let Some(rest) = t.strip_prefix("FREQUENCY :") {
+        .collect();
+    let numeric = |l: &str| {
+        l.split_whitespace()
+            .next()
+            .is_some_and(|w| w.parse::<f64>().is_ok())
+    };
+    // The data rows of the table whose title is at `i`: header lines are
+    // skipped (nec2c and necpp print different numbers of them), then rows
+    // are taken until the first non-numeric line.
+    let rows = |i: usize, min_fields: usize| -> (Vec<Vec<&str>>, usize) {
+        let mut j = i + 1;
+        while j < lines.len() && !numeric(lines[j]) && j < i + 8 {
+            j += 1;
+        }
+        let mut v = Vec::new();
+        while j < lines.len() && numeric(lines[j]) {
+            let f: Vec<&str> = lines[j].split_whitespace().collect();
+            if f.len() < min_fields {
+                break;
+            }
+            v.push(f);
+            j += 1;
+        }
+        (v, j)
+    };
+    let power = |l: &str, key: &str| -> Option<f64> {
+        l.trim()
+            .strip_prefix(key)?
+            .split_whitespace()
+            .next()?
+            .parse()
+            .ok()
+    };
+    let mut i = 0;
+    while i < lines.len() {
+        let t = lines[i].trim();
+        if let Some(rest) = t
+            .strip_prefix("FREQUENCY :")
+            .or_else(|| t.strip_prefix("FREQUENCY="))
+        {
             let mhz = rest
                 .split_whitespace()
                 .next()
@@ -70,15 +108,9 @@ pub fn parse_output(text: &str) -> Vec<FrequencyRaw> {
                 ..Default::default()
             });
         } else if t.contains("ANTENNA INPUT PARAMETERS") {
-            // Two header lines, then one row per source until a blank line.
-            lines.next();
-            lines.next();
-            for row in lines.by_ref() {
-                let f: Vec<&str> = row.split_whitespace().collect();
-                if f.len() < 6 {
-                    break;
-                }
-                let num = |i: usize| f[i].parse::<f64>().unwrap_or(f64::NAN);
+            let (rs, next) = rows(i, 6);
+            for f in rs {
+                let num = |k: usize| f[k].parse::<f64>().unwrap_or(f64::NAN);
                 if let (Ok(tag), Ok(segment), Some(cur)) =
                     (f[0].parse(), f[1].parse(), out.last_mut())
                 {
@@ -90,20 +122,15 @@ pub fn parse_output(text: &str) -> Vec<FrequencyRaw> {
                     });
                 }
             }
+            i = next;
+            continue;
         } else if t.contains("RADIATION PATTERNS") {
-            // Blank line and three header lines, then rows until a blank line.
-            for _ in 0..4 {
-                lines.next();
-            }
-            for row in lines.by_ref() {
-                let f: Vec<&str> = row.split_whitespace().collect();
-                if f.len() < 11 {
-                    break;
-                }
+            let (rs, next) = rows(i, 11);
+            for f in rs {
                 // The polarization-sense column is blank when the field is zero,
                 // so index the E-field columns from the end of the row.
                 let n = f.len();
-                let num = |i: usize| f[i].parse::<f64>().unwrap_or(f64::NAN);
+                let num = |k: usize| f[k].parse::<f64>().unwrap_or(f64::NAN);
                 if let Some(cur) = out.last_mut() {
                     cur.far_field.push(FarFieldRaw {
                         theta_deg: num(0),
@@ -113,7 +140,22 @@ pub fn parse_output(text: &str) -> Vec<FrequencyRaw> {
                     });
                 }
             }
+            i = next;
+            continue;
+        } else if let Some(v) = power(t, "INPUT POWER   =") {
+            if let Some(cur) = out.last_mut() {
+                cur.power.0 = v;
+            }
+        } else if let Some(v) = power(t, "STRUCTURE LOSS=") {
+            if let Some(cur) = out.last_mut() {
+                cur.power.1 = v;
+            }
+        } else if let Some(v) = power(t, "NETWORK LOSS  =")
+            && let Some(cur) = out.last_mut()
+        {
+            cur.power.2 = v;
         }
+        i += 1;
     }
     out
 }

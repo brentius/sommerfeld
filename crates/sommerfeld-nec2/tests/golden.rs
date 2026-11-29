@@ -118,6 +118,7 @@ fn cases() -> Vec<(&'static str, SolveJob)> {
                     b: 31,
                     z0: 75.0,
                     length: 0.3,
+                    crossed: false,
                 }],
                 frequencies: vec![F],
                 outputs: OutputRequest {

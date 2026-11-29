@@ -1,0 +1,13 @@
+CM A 4nec2-style symbolic dipole for 14.2 MHz.
+CM Written for the Sommerfeld import tests.
+CE
+SY freq=14.2
+SY lambda=299.792458/freq, len=0.48*lambda, h=10
+SY rad=0.001
+GW 1 21 -len/2 0 h len/2 0 h rad
+GE 1
+GN 2 0 0 0 13 0.005
+EX 0 1 11 0 1 0
+FR 0 3 0 0 freq-0.2 0.2
+RP 0 19 37 1000 0 0 5 10
+EN

@@ -199,6 +199,7 @@ pub fn build(model: &Model, mesh: &Mesh, analysis: &Analysis) -> Result<Plan, Ve
             b,
             z0: t.z0,
             length: t.length / t.velocity_factor,
+            crossed: t.crossed,
         });
     }
 

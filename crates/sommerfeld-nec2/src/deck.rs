@@ -165,7 +165,8 @@ pub fn write_deck(
             "TL 0 {} 0 {} {} {} 0 0 0 0",
             t.a + 1,
             t.b + 1,
-            n(t.z0),
+            // NEC marks a crossed line with a negative Z0.
+            n(if t.crossed { -t.z0 } else { t.z0 }),
             n(t.length)
         );
     }

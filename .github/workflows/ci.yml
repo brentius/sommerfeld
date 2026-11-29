@@ -34,8 +34,9 @@ jobs:
         run: bash scripts/check-nec2c-patches.sh
 
   nec2c:
-    # M0: nec2c builds on all three operating systems, and the Rust side can
-    # run it. Each runner also records the subprocess latency spike.
+    # nec2c (and necpp) build on all three operating systems; the tests, the
+    # validation suite and the .nec round-trip corpus run against them, and
+    # each runner records the latency benchmark.
     name: nec2c and tests (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -56,11 +57,26 @@ jobs:
         uses: msys2/setup-msys2@v2
         with:
           msystem: UCRT64
-          install: make mingw-w64-ucrt-x86_64-gcc
+          install: make git mingw-w64-ucrt-x86_64-gcc
       - name: Build nec2c (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: make -C third_party/nec2c -f sommerfeld.mk OUT=../../target/nec2c CC=gcc
+
+      # necpp is the independent NEC-2 the validation suite cross-checks
+      # against (test tool only, never shipped). Built from a pinned tag.
+      - name: Cache necpp
+        uses: actions/cache@v4
+        with:
+          path: target/necpp
+          key: necpp-${{ runner.os }}-${{ hashFiles('scripts/build-necpp.sh') }}
+      - name: Build necpp (Linux, macOS)
+        if: runner.os != 'Windows'
+        run: '[ -x target/necpp/necpp ] || bash scripts/build-necpp.sh'
+      - name: Build necpp (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: '[ -x target/necpp/necpp.exe ] || bash scripts/build-necpp.sh'
 
       - name: Smoke-test nec2c
         shell: bash
@@ -75,6 +91,17 @@ jobs:
         env:
           SOMMERFELD_REQUIRE_NEC2C: "1"
       - run: cargo run --release -p sommerfeld-cli -- engines
+
+      - name: Validation suite (nec2c and necpp)
+        shell: bash
+        env:
+          SOMMERFELD_REQUIRE_NECPP: "1"
+        run: |
+          set -o pipefail
+          echo '### Validation (${{ runner.os }})' >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cargo run --release -p sommerfeld-cli -- validate | tee -a "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Latency spike
         shell: bash

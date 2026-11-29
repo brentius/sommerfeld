@@ -1,0 +1,72 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+sommerfeld = "0.1"
+
+[design]
+name        = "Validation: quarter-wave monopole on perfect ground"
+description = """
+A quarter-wave monopole, radius 1e-5 wavelengths, fed at its base on a
+perfectly conducting ground. By image theory it is half of the half-wave
+dipole: Z = 36.5 + j21.3 ohm in the thin limit and gain 5.16 dBi (2.15 dBi
+plus 3.01 dB), Balanis, Antenna Theory, 4th ed., section 4.7. As for the
+dipole, a finite radius raises R, so R is checked against 36.5 to 40 ohm,
+X against 21.3 +/- 2 ohm, and the gain against 5.16 dBi +/- 0.05 dB.
+"""
+frequency = "299.792458 MHz"
+units     = "m"
+
+[params]
+h = "0.25*lambda"
+a = "1e-5*lambda"
+
+[[wire]]
+id     = "monopole"
+from   = [0, 0, 0]
+to     = [0, 0, "h"]
+radius = "a"
+
+[[source]]
+id   = "feed"
+wire = "monopole"
+at   = "start"
+
+[ground]
+kind = "perfect"
+
+[mesh]
+density = "fine"
+
+[[analysis]]
+id      = "f0"
+kind    = "sweep"
+from    = "299.792458 MHz"
+to      = "299.792458 MHz"
+points  = 1
+outputs = ["impedance", "far_field"]
+
+[[goal]]
+analysis = "f0"
+metric   = "impedance_real"
+op       = ">="
+value    = 36.5
+
+[[goal]]
+analysis = "f0"
+metric   = "impedance_real"
+op       = "<="
+value    = 40
+
+[[goal]]
+analysis  = "f0"
+metric    = "impedance_imag"
+op        = "=="
+value     = 21.3
+tolerance = 2
+
+[[goal]]
+analysis  = "f0"
+metric    = "gain"
+op        = "=="
+value     = 5.16
+tolerance = 0.05

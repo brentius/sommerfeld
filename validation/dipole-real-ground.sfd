@@ -1,0 +1,45 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+sommerfeld = "0.1"
+
+[design]
+name        = "Cross-check: dipole over real ground (Sommerfeld)"
+description = """
+A horizontal half-wave dipole 0.15 wavelengths above average ground
+(eps_r 13, sigma 0.005 S/m), solved with the exact Sommerfeld ground model,
+at two frequencies. There is no closed-form reference for this case: it
+checks that nec2c and necpp agree on the Sommerfeld-ground solution, and that
+the result is converged. Published NEC-2 height curves are still to be added
+(spec section 6.4).
+"""
+frequency = "14.2 MHz"
+units     = "m"
+
+[params]
+len    = "0.48*lambda"
+height = "0.15*lambda"
+
+[[wire]]
+id       = "dipole"
+from     = ["-len/2", 0, "height"]
+to       = ["len/2", 0, "height"]
+radius   = "1 mm"
+material = "copper"
+
+[[source]]
+id   = "feed"
+wire = "dipole"
+at   = "center"
+
+[ground]
+preset = "average"
+
+[[analysis]]
+id      = "band"
+kind    = "sweep"
+from    = "14.0 MHz"
+to      = "14.35 MHz"
+points  = 2
+outputs = ["impedance", "far_field"]
+far_field = { theta_step = "5 deg", phi_step = "10 deg" }

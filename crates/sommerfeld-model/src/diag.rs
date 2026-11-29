@@ -233,6 +233,24 @@ pub const CODES: &[(&str, &str)] = &[
         "source-placement",
         "A source's segment should be about as long as its neighbours, and a centre source needs an odd number of segments to be exactly centred.",
     ),
+    // Goals and trust checks after a solve (spec sections 6.2 and 6.3).
+    (
+        "goal-failed",
+        "A [[goal]] is not met by the solved design. This is what makes `sommerfeld check --goals` usable as an antenna regression test in CI.",
+    ),
+    (
+        "energy-balance",
+        "The power the sources deliver should equal the radiated power (integrated over the far field) plus losses, within 1%. A larger error means the solution can't be trusted.",
+    ),
+    (
+        "average-gain",
+        "For a lossless antenna in free space the gain averaged over the whole sphere is exactly 1 (0 dB). NEC users call this the Average Gain Test; more than 0.1 dB off means the model is numerically unsound.",
+    ),
+    (
+        "not-converged",
+        "Results that change noticeably when the mesh is made twice as dense (more than 2% in impedance or 0.2 dB in peak gain) depend on the segmentation, so they aren't converged.",
+    ),
+    ("solve-failed", "The engine couldn't solve the design."),
     (
         "bad-placement",
         "A source or load is placed outside the wire it is on.",

@@ -1,0 +1,9 @@
+CM Two parallel dipoles fed through a crossed transmission line.
+CE
+GW 1 11 0 -0.24 0 0 0.24 0 0.001
+GW 2 11 0.15 -0.25 0 0.15 0.25 0 0.001
+GE 0
+EX 0 1 6 0 1 0
+TL 1 6 2 6 -200 0.15
+FR 0 1 0 0 299.792458 0
+EN

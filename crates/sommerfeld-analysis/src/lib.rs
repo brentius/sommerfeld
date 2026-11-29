@@ -12,9 +12,15 @@
 //! - [`metrics`]: port impedance, reflection coefficient, SWR and return loss;
 //! - [`sparams`]: the N-port scattering matrix (for Touchstone export).
 //!
-//! Pattern metrics (gain, beamwidth, ...), goals and the convergence check are M3.
+//! M3 adds [`pattern`] (gain, directivity, efficiency, front-to-back,
+//! beamwidth, circular polarization), [`goals`], [`trust`] (energy balance,
+//! the Average Gain Test, convergence) and [`verify`], which combines them.
 
+pub mod goals;
 pub mod job;
 pub mod metrics;
+pub mod pattern;
 pub mod run;
 pub mod sparams;
+pub mod trust;
+pub mod verify;

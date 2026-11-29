@@ -111,3 +111,22 @@ A source's segment differs in length from a neighbouring segment by more than a 
 
 ### `bad-placement` (error)
 A source or load is placed beyond the end of its wire (for example `at = "500 mm"` on a 300 mm wire).
+
+## After solving: goals and trust checks
+
+`sommerfeld check --goals design.sfd` also solves the design and reports the following. It solves each analysis that has goals, or the first sweep if there are none.
+
+### `goal-failed` (error)
+A `[[goal]]` is not met. With the default `reduce = "worst"`, every frequency in the goal's band must meet it, and the message names the worst frequency. With `reduce = "mean"`, the mean over the band is compared. This makes `sommerfeld check --goals` an antenna regression test for CI.
+
+### `energy-balance` (error)
+At the centre frequency, the far field is integrated over the full sphere (or the upper hemisphere over a perfect ground). That radiated power plus the structure and network losses must equal the input power within **1%**. Over real ground the ground absorbs power the budget can't account for, so this check is skipped.
+
+### `average-gain` (error)
+The Average Gain Test: for a lossless antenna in free space, the gain averaged over the sphere must be **0 dB within 0.1 dB**. A larger error means the model is numerically unsound, often from segmentation or wire-radius problems.
+
+### `not-converged` (warning)
+The design is re-solved at the band edges and centre on a mesh **twice as dense** (or the `factor` of a `kind = "convergence"` analysis). If the impedance changes by more than **2%**, or the peak gain by more than **0.2 dB**, the results depend on the segmentation. Use a finer `[mesh] density`.
+
+### `solve-failed` (error)
+The engine couldn't solve the design; the message includes the engine's own explanation.

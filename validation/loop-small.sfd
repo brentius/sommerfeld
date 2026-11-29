@@ -1,0 +1,62 @@
+# SPDX-License-Identifier: MPL-2.0
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+sommerfeld = "0.1"
+
+[design]
+name        = "Validation: small loop"
+description = """
+A circular loop with a circumference of 0.05 wavelengths, wire radius 1e-4
+wavelengths, 32 segments. A small loop with a uniform current has radiation
+resistance R = 20 pi^2 (C/lambda)^4 = 1.234e-3 ohm (Balanis, Antenna Theory,
+4th ed., section 5.2), checked within 5%, and gain 1.76 dBi (directivity
+1.5), within 0.05 dB.
+
+The formula assumes a perfectly uniform current. A loop fed at one point
+also carries a small electric-dipole current, which radiates far more
+strongly, so the formula is only reached as C/lambda goes to zero. At
+C = 0.1 wavelength NEC-2 gives R about 11% above the formula, independent of
+the wire radius, which is why this case uses C = 0.05 wavelength.
+"""
+frequency = "299.792458 MHz"
+units     = "m"
+
+[params]
+circ = "0.05*lambda"
+a    = "1e-4*lambda"
+
+[[arc]]
+id         = "loop"
+center     = [0, 0, 0]
+radius_arc = "circ/(2*pi)"
+angles     = ["0 deg", "360 deg"]
+plane      = "xy"
+radius     = "a"
+segments   = 32
+
+[[source]]
+id   = "feed"
+wire = "loop"
+at   = "start"
+
+[[analysis]]
+id      = "f0"
+kind    = "sweep"
+from    = "299.792458 MHz"
+to      = "299.792458 MHz"
+points  = 1
+outputs = ["impedance", "far_field"]
+
+[[goal]]
+analysis  = "f0"
+metric    = "impedance_real"
+op        = "=="
+value     = "20*pi^2*0.05^4"
+tolerance = "0.05*20*pi^2*0.05^4"
+
+[[goal]]
+analysis  = "f0"
+metric    = "gain"
+op        = "=="
+value     = 1.76
+tolerance = 0.05

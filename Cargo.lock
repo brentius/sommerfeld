@@ -446,6 +446,8 @@ dependencies = [
  "sommerfeld-analysis",
  "sommerfeld-engine",
  "sommerfeld-mesh",
+ "sommerfeld-model",
+ "sommerfeld-nec2",
 ]
 
 [[package]]

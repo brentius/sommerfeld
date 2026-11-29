@@ -39,3 +39,10 @@ path = "tests/golden/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# Import test decks (NEC-2 card decks have no room for a header).
+[[annotations]]
+path = "tests/corpus/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
+SPDX-License-Identifier = "MPL-2.0"

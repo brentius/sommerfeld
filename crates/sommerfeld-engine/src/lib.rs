@@ -177,6 +177,9 @@ pub struct JobTline {
     pub z0: f64,
     /// Electrical length in metres of free space (physical length / velocity factor).
     pub length: f64,
+    /// A crossed (phase-reversing) line, as in log-periodic feeds.
+    #[serde(default)]
+    pub crossed: bool,
 }
 
 /// A far-field grid.
