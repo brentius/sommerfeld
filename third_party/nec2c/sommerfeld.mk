@@ -12,7 +12,7 @@
 CC      ?= cc
 OUT     ?= ../../target/nec2c
 NEC2C_VERSION := 1.3.3
-SOMMERFELD_PATCHES := 0001 0002
+SOMMERFELD_PATCHES := 0001 0002 0003
 
 SRCS := calculations.c geometry.c input.c matrix.c network.c shared.c \
         fields.c ground.c main.c misc.c radiation.c somnec.c

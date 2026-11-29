@@ -12,6 +12,13 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+rmp-serde.workspace = true
+serde.workspace = true
+sha2.workspace = true
+sommerfeld-engine.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

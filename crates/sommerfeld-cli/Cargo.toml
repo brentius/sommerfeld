@@ -17,6 +17,9 @@ path = "src/main.rs"
 
 [dependencies]
 serde.workspace = true
+sommerfeld-analysis.workspace = true
+sommerfeld-cache.workspace = true
+sommerfeld-io.workspace = true
 serde_json.workspace = true
 sommerfeld-mesh.workspace = true
 sommerfeld-model.workspace = true

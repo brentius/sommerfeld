@@ -467,6 +467,8 @@ void tbf(int i, int icap);
 void trio(int j);
 void zint(double sigl, double rolam, complex double *zt);
 double cang(complex double z);
+/* SOMMERFELD-PATCH 0003: machine-readable full-precision output (-s) */
+extern int sommerfeld_machine;
 /* fields.c */
 void efld(double xi, double yi, double zi, double ai, int ij);
 void eksc(double s, double z, double rh, double xk, int ij, complex double *ezs, complex double *ers, complex double *ezc, complex double *erc, complex double *ezk, complex double *erk);

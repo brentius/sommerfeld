@@ -52,7 +52,11 @@ pub struct FrequencyRaw {
 /// Parses nec2c output into one record per frequency.
 pub fn parse_output(text: &str) -> Vec<FrequencyRaw> {
     let mut out: Vec<FrequencyRaw> = Vec::new();
-    let mut lines = text.lines().peekable();
+    // Patch 0003's @SFD lines are interleaved with the tables; skip them here.
+    let mut lines = text
+        .lines()
+        .filter(|l| !l.trim_start().starts_with("@SFD"))
+        .peekable();
     while let Some(line) = lines.next() {
         let t = line.trim();
         if let Some(rest) = t.strip_prefix("FREQUENCY :") {

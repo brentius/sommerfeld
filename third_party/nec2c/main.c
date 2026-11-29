@@ -39,6 +39,11 @@ static void sig_handler( int signal );
 static int server_mode = 0;
 #define SOMMERFELD_JOB_END "<<SOMMERFELD-JOB-END>>"
 
+/* SOMMERFELD-PATCH 0003: in server mode, also print raw results as
+ * "@SFD" lines with full double precision (%.17g), so Sommerfeld does not
+ * depend on the 5-digit text tables. */
+int sommerfeld_machine = 0;
+
 /*-------------------------------------------------------------------*/
 
 int main( int argc, char **argv )
@@ -140,6 +145,7 @@ int main( int argc, char **argv )
 
 	  case 's' : /* SOMMERFELD-PATCH 0002: server mode */
 		server_mode = 1;
+		sommerfeld_machine = 1; /* SOMMERFELD-PATCH 0003 */
 		break;
 
 	  case 'v' : /* print nec2c version */
@@ -1079,6 +1085,8 @@ files_open: /* SOMMERFELD-PATCH 0002 */
 				"FREQUENCY :%11.4E MHz\n"
 				"                                "
 				"WAVELENGTH:%11.4E Mtr", save.fmhz, data.wlam );
+			if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
+			  fprintf( output_fp, "\n@SFD FREQ %.17g", save.fmhz* 1.e6 );
 
 			fprintf( output_fp, "\n\n"
 				"                        "
@@ -1450,6 +1458,10 @@ files_open: /* SOMMERFELD-PATCH 0002 */
 				  cmag= cabs( curi);
 				  ph= cang( curi);
 
+				  if( sommerfeld_machine && (iptflg != -1) ) /* SOMMERFELD-PATCH 0003 */
+					fprintf( output_fp, "\n@SFD CUR %d %.17g %.17g",
+						i+1, creal(curi), cimag(curi) );
+
 				  if( (zload.nload != 0) && (fabs(creal(zload.zarray[i])) >= 1.e-20) )
 					fpat.ploss += 0.5* cmag* cmag* creal( zload.zarray[i])* data.si[i];
 
@@ -1635,6 +1647,10 @@ files_open: /* SOMMERFELD-PATCH 0002 */
 					"                               "
 					"EFFICIENCY    = %7.2f Percent",
 					netcx.pin, tmp1, fpat.ploss, netcx.pnls, tmp2 );
+
+				if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
+				  fprintf( output_fp, "\n@SFD POWER %.17g %.17g %.17g",
+					  netcx.pin, fpat.ploss, netcx.pnls );
 
 			  } /* if( (fpat.ixtyp == 0) || (fpat.ixtyp == 5) ) */
 

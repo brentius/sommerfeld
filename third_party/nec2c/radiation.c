@@ -859,6 +859,13 @@ void rdpat( void )
 			thet, phi, tmp5, tmp6, gtot, axrat,
 			tilta, isens, ethm, etha, ephm, epha );
 
+		/* SOMMERFELD-PATCH 0003: far field r*E in volts, complex, unrounded.
+		 * Only without a range normalisation (RP field 6 blank). */
+		if( sommerfeld_machine && (fpat.rfld < 1.0e-20) )
+		  fprintf( output_fp, "\n@SFD FF %.17g %.17g %.17g %.17g %.17g %.17g",
+			  thet, phi, creal(eth)* data.wlam, cimag(eth)* data.wlam,
+			  creal(eph)* data.wlam, cimag(eph)* data.wlam );
+
 		if( plot.iplp1 != 3)
 		  continue;
 

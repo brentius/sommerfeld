@@ -32,3 +32,10 @@ path = [
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# Golden test data: decks written by Sommerfeld and the output nec2c printed for them.
+[[annotations]]
+path = "tests/golden/**"
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
+SPDX-License-Identifier = "MPL-2.0"

@@ -8,6 +8,7 @@
 //! 2 means a usage or I/O error.
 
 mod report;
+mod solve;
 
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -17,9 +18,9 @@ use sommerfeld_model::diag::has_errors;
 use sommerfeld_model::{Diagnostic, resolve};
 
 /// Exit code when the design has errors.
-const EXIT_ERRORS: u8 = 1;
+pub(crate) const EXIT_ERRORS: u8 = 1;
 /// Exit code for usage and I/O errors.
-const EXIT_USAGE: u8 = 2;
+pub(crate) const EXIT_USAGE: u8 = 2;
 
 #[derive(Parser)]
 #[command(
@@ -61,6 +62,72 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Write the NEC-2 card deck for an analysis (runs with stock nec2c).
+    Deck {
+        /// The design file (.sfd).
+        file: PathBuf,
+        /// The analysis to use (default: the first sweep).
+        #[arg(long)]
+        analysis: Option<String>,
+        /// Write to this file instead of stdout.
+        #[arg(short, long)]
+        output: Option<PathBuf>,
+    },
+    /// Solve an analysis and print impedance, SWR and return loss per port.
+    Solve {
+        /// The design file (.sfd).
+        file: PathBuf,
+        /// The analysis to run (default: the first sweep).
+        #[arg(long)]
+        analysis: Option<String>,
+        /// Print the full results as JSON (SI units).
+        #[arg(long)]
+        json: bool,
+        /// Write results into this directory (results.json, or results.csv with --format csv).
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Format for --out, or for stdout: json or csv.
+        #[arg(long, value_parser = ["json", "csv"])]
+        format: Option<String>,
+        /// Don't read or write the results cache.
+        #[arg(long)]
+        no_cache: bool,
+        /// Number of nec2c worker processes (default: CPUs, at most 8).
+        #[arg(long)]
+        workers: Option<usize>,
+    },
+    /// Export results: Touchstone, CSV, a NEC deck or JSON.
+    Export {
+        /// The design file (.sfd).
+        file: PathBuf,
+        /// The analysis to use (default: the first sweep).
+        #[arg(long)]
+        analysis: Option<String>,
+        /// Touchstone S-parameters (.s1p, .s2p, ...).
+        #[arg(long)]
+        touchstone: Option<PathBuf>,
+        /// The sweep table as CSV.
+        #[arg(long)]
+        csv: Option<PathBuf>,
+        /// Segment currents as CSV.
+        #[arg(long)]
+        currents_csv: Option<PathBuf>,
+        /// The raw far field as CSV.
+        #[arg(long)]
+        far_field_csv: Option<PathBuf>,
+        /// The NEC-2 deck.
+        #[arg(long)]
+        nec: Option<PathBuf>,
+        /// The full results as JSON (the same as `solve --json`).
+        #[arg(long)]
+        json: Option<PathBuf>,
+        /// Don't read or write the results cache.
+        #[arg(long)]
+        no_cache: bool,
+        /// Number of nec2c worker processes.
+        #[arg(long)]
+        workers: Option<usize>,
+    },
     /// List the available engines and their versions.
     Engines,
 }
@@ -76,6 +143,55 @@ fn main() -> ExitCode {
         }
         Commands::Resolve { file, json } => run(&file, json, Stage::Resolve),
         Commands::Mesh { file, json } => run(&file, json, Stage::Mesh),
+        Commands::Deck {
+            file,
+            analysis,
+            output,
+        } => solve::deck(&file, analysis.as_deref(), output.as_deref()),
+        Commands::Solve {
+            file,
+            analysis,
+            json,
+            out,
+            format,
+            no_cache,
+            workers,
+        } => solve::solve(
+            &file,
+            solve::SolveOptions {
+                analysis: analysis.as_deref(),
+                json: json || format.as_deref() == Some("json") && out.is_none(),
+                out: out.as_deref(),
+                csv: format.as_deref() == Some("csv"),
+                no_cache,
+                workers,
+            },
+        ),
+        Commands::Export {
+            file,
+            analysis,
+            touchstone,
+            csv,
+            currents_csv,
+            far_field_csv,
+            nec,
+            json,
+            no_cache,
+            workers,
+        } => solve::export(
+            &file,
+            solve::ExportOptions {
+                analysis: analysis.as_deref(),
+                touchstone: touchstone.as_deref(),
+                csv: csv.as_deref(),
+                currents_csv: currents_csv.as_deref(),
+                far_field_csv: far_field_csv.as_deref(),
+                nec: nec.as_deref(),
+                json: json.as_deref(),
+                no_cache,
+                workers,
+            },
+        ),
         Commands::Engines => engines(),
     }
 }

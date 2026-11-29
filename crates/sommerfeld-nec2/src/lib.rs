@@ -8,15 +8,22 @@
 //! the text output. In M0 it holds only what the risk spikes need: locating the
 //! binary, running one deck (as a one-off process or on a persistent
 //! [`Worker`]), and a minimal parser for the raw port values and
-//! the far-field table. The full deck writer, worker pool and golden-tested
-//! parser arrive in M2.
+//! the far-field table. M2 adds the deck writer ([`deck`]), the parser for
+//! patch 0003's full-precision output ([`machine`]) and the worker-pool
+//! [`Nec2Engine`]. The text-table parser in [`parse`] remains for the M0
+//! benchmarks and for cross-checking.
 
 #![forbid(unsafe_code)]
 
+pub mod deck;
+mod engine;
 pub mod locate;
+pub mod machine;
 pub mod parse;
 pub mod run;
 pub mod worker;
+
+pub use engine::Nec2Engine;
 
 pub use locate::{LocateError, locate_nec2c};
 pub use run::{RunError, RunOutput, run_deck};

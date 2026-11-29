@@ -587,6 +587,10 @@ void netwk( complex double *cm, int *ip, complex double *einc )
 		  irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux),
 		  creal(netcx.zped), cimag(netcx.zped), creal(ymit), cimag(ymit), pwr );
 
+	  if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
+		fprintf( output_fp, "\n@SFD PORT %d %d %.17g %.17g %.17g %.17g",
+			irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux) );
+
 	} /* for( i = 0; i < vsorc.nsant; i++ ) */
 
   } /* if( vsorc.nsant != 0) */
@@ -612,6 +616,10 @@ void netwk( complex double *cm, int *ip, complex double *einc )
 		  " %11.4E %11.4E %11.4E %11.4E %11.4E",
 		  irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux),
 		  creal(netcx.zped), cimag(netcx.zped), creal(ymit), cimag(ymit), pwr );
+
+	  if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
+		fprintf( output_fp, "\n@SFD PORT %d %d %.17g %.17g %.17g %.17g",
+			irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux) );
 
 	} /* for( i = 0; i < vsorc.nvqd; i++ ) */
 

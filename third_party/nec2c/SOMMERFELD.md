@@ -17,6 +17,7 @@ Never edit the upstream files except through a numbered patch in `patches/`, mar
 |---|---|---|
 | `0001-windows-portability.patch` | `nec2c.h`, `misc.c`, `main.c` | Windows has no `sys/times.h`, `times()`, `sysconf()` or `sigaction()`. Under `_WIN32` the timer uses `clock()` and signals use `signal()`. No effect on other platforms or on numerical results. |
 | `0002-server-mode.patch` | `main.c`, `misc.c` | Adds `-s` (server mode): jobs are read from stdin and separated by NX cards, output goes to stdout, and after each job nec2c prints `<<SOMMERFELD-JOB-END>>` and flushes. One process then serves many solves, which removes process start-up from every solve. Without `-s` nothing changes. |
+| `0003-machine-output.patch` | `nec2c.h`, `main.c`, `network.c`, `radiation.c` | In server mode, also prints the raw results as `@SFD` lines at full double precision (`%.17g`): `FREQ hz`, `PORT tag seg v_re v_im i_re i_im` per source, `CUR seg re im` per segment (unless PT -1), `POWER input structure_loss network_loss`, and `FF theta phi eth_re eth_im eph_re eph_im` (r*E in volts) per pattern point. The text tables round to 5 digits. Without `-s` nothing changes. |
 
 `scripts/check-nec2c-patches.sh` checks in CI that the patches, applied in order to the upstream tag, reproduce the vendored files exactly.
 

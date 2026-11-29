@@ -64,6 +64,7 @@ These are the commands CI runs (`.github/workflows/ci.yml`). Update this section
 - nec2c: `make -C third_party/nec2c -f sommerfeld.mk` (on Windows, with MinGW-w64 gcc: `CC=gcc`; MSVC cannot build it). It writes `target/nec2c/nec2c[.exe]`, where the Rust code finds it. `bash scripts/check-nec2c-patches.sh` checks that the vendored source is upstream plus the patches in `third_party/nec2c/patches/`.
 - Rust: `cargo fmt --all --check`, `cargo clippy --workspace --all-targets -- -D warnings`, `cargo test --workspace` (tests that run nec2c are skipped if it isn't built, unless `SOMMERFELD_REQUIRE_NEC2C=1`, as in CI), `cargo deny check`.
 - Designs: `cargo run -p sommerfeld-cli -- check <file.sfd>` (also `resolve`, `mesh`, `--json`). Every diagnostic code in `sommerfeld_model::diag::CODES` must be documented in `docs/user/checks.md` (a test enforces this), and format changes must update `docs/user/sfd-format.md`.
+- Golden outputs: `tests/golden/` holds decks and nec2c outputs for the parser tests. Regenerate them after changing the deck writer or nec2c with `cargo test -p sommerfeld-nec2 --test golden -- --ignored regenerate`, and review the diff.
 - Engine latency: `cargo run --release -p sommerfeld-nec2 --example m0_latency`. Timings are only meaningful with nothing else using the CPU; record the machine and load.
 - Licences: `reuse lint`, and regenerate `third-party-licenses/` when dependencies change.
 - Bindings: regenerate `app/src/bindings/` when Tauri command or event types change; CI checks they're current.

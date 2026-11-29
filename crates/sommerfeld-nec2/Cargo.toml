@@ -12,6 +12,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+sha2.workspace = true
 sommerfeld-engine.workspace = true
 tempfile.workspace = true
 

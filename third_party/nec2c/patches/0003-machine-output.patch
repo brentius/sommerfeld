@@ -1,0 +1,104 @@
+--- a/nec2c.h
++++ b/nec2c.h
+@@ -467,6 +467,8 @@ void tbf(int i, int icap);
+ void trio(int j);
+ void zint(double sigl, double rolam, complex double *zt);
+ double cang(complex double z);
++/* SOMMERFELD-PATCH 0003: machine-readable full-precision output (-s) */
++extern int sommerfeld_machine;
+ /* fields.c */
+ void efld(double xi, double yi, double zi, double ai, int ij);
+ void eksc(double s, double z, double rh, double xk, int ij, complex double *ezs, complex double *ers, complex double *ezc, complex double *erc, complex double *ezk, complex double *erk);
+--- a/main.c
++++ b/main.c
+@@ -39,6 +39,11 @@ static void sig_handler( int signal );
+ static int server_mode = 0;
+ #define SOMMERFELD_JOB_END "<<SOMMERFELD-JOB-END>>"
+ 
++/* SOMMERFELD-PATCH 0003: in server mode, also print raw results as
++ * "@SFD" lines with full double precision (%.17g), so Sommerfeld does not
++ * depend on the 5-digit text tables. */
++int sommerfeld_machine = 0;
++
+ /*-------------------------------------------------------------------*/
+ 
+ int main( int argc, char **argv )
+@@ -140,6 +145,7 @@ int main( int argc, char **argv )
+ 
+ 	  case 's' : /* SOMMERFELD-PATCH 0002: server mode */
+ 		server_mode = 1;
++		sommerfeld_machine = 1; /* SOMMERFELD-PATCH 0003 */
+ 		break;
+ 
+ 	  case 'v' : /* print nec2c version */
+@@ -1079,6 +1085,8 @@ files_open: /* SOMMERFELD-PATCH 0002 */
+ 				"FREQUENCY :%11.4E MHz\n"
+ 				"                                "
+ 				"WAVELENGTH:%11.4E Mtr", save.fmhz, data.wlam );
++			if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
++			  fprintf( output_fp, "\n@SFD FREQ %.17g", save.fmhz* 1.e6 );
+ 
+ 			fprintf( output_fp, "\n\n"
+ 				"                        "
+@@ -1450,6 +1458,10 @@ files_open: /* SOMMERFELD-PATCH 0002 */
+ 				  cmag= cabs( curi);
+ 				  ph= cang( curi);
+ 
++				  if( sommerfeld_machine && (iptflg != -1) ) /* SOMMERFELD-PATCH 0003 */
++					fprintf( output_fp, "\n@SFD CUR %d %.17g %.17g",
++						i+1, creal(curi), cimag(curi) );
++
+ 				  if( (zload.nload != 0) && (fabs(creal(zload.zarray[i])) >= 1.e-20) )
+ 					fpat.ploss += 0.5* cmag* cmag* creal( zload.zarray[i])* data.si[i];
+ 
+@@ -1636,6 +1648,10 @@ files_open: /* SOMMERFELD-PATCH 0002 */
+ 					"EFFICIENCY    = %7.2f Percent",
+ 					netcx.pin, tmp1, fpat.ploss, netcx.pnls, tmp2 );
+ 
++				if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
++				  fprintf( output_fp, "\n@SFD POWER %.17g %.17g %.17g",
++					  netcx.pin, fpat.ploss, netcx.pnls );
++
+ 			  } /* if( (fpat.ixtyp == 0) || (fpat.ixtyp == 5) ) */
+ 
+ 			  igo = 4;
+--- a/network.c
++++ b/network.c
+@@ -587,6 +587,10 @@ void netwk( complex double *cm, int *ip, complex double *einc )
+ 		  irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux),
+ 		  creal(netcx.zped), cimag(netcx.zped), creal(ymit), cimag(ymit), pwr );
+ 
++	  if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
++		fprintf( output_fp, "\n@SFD PORT %d %d %.17g %.17g %.17g %.17g",
++			irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux) );
++
+ 	} /* for( i = 0; i < vsorc.nsant; i++ ) */
+ 
+   } /* if( vsorc.nsant != 0) */
+@@ -613,6 +617,10 @@ void netwk( complex double *cm, int *ip, complex double *einc )
+ 		  irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux),
+ 		  creal(netcx.zped), cimag(netcx.zped), creal(ymit), cimag(ymit), pwr );
+ 
++	  if( sommerfeld_machine ) /* SOMMERFELD-PATCH 0003 */
++		fprintf( output_fp, "\n@SFD PORT %d %d %.17g %.17g %.17g %.17g",
++			irow2, isc1+1, creal(vlt), cimag(vlt), creal(cux), cimag(cux) );
++
+ 	} /* for( i = 0; i < vsorc.nvqd; i++ ) */
+ 
+   /* Free network buffers */
+--- a/radiation.c
++++ b/radiation.c
+@@ -859,6 +859,13 @@ void rdpat( void )
+ 			thet, phi, tmp5, tmp6, gtot, axrat,
+ 			tilta, isens, ethm, etha, ephm, epha );
+ 
++		/* SOMMERFELD-PATCH 0003: far field r*E in volts, complex, unrounded.
++		 * Only without a range normalisation (RP field 6 blank). */
++		if( sommerfeld_machine && (fpat.rfld < 1.0e-20) )
++		  fprintf( output_fp, "\n@SFD FF %.17g %.17g %.17g %.17g %.17g %.17g",
++			  thet, phi, creal(eth)* data.wlam, cimag(eth)* data.wlam,
++			  creal(eph)* data.wlam, cimag(eph)* data.wlam );
++
+ 		if( plot.iplp1 != 3)
+ 		  continue;
+ 

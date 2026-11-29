@@ -13,9 +13,9 @@
 //! [`WorkerError::Died`] and must be replaced; crash isolation is unchanged.
 
 use std::fmt;
-use std::io::{self, BufRead, BufReader, Write};
+use std::io::{self, BufRead, BufReader, Read, Write};
 use std::path::Path;
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdin, ChildStdout, Command, Stdio};
 
 /// The line nec2c prints after each job in server mode.
 pub const JOB_END: &str = "<<SOMMERFELD-JOB-END>>";
@@ -30,6 +30,8 @@ pub enum WorkerError {
     Died {
         /// Output written before the process exited.
         partial_output: String,
+        /// What nec2c wrote to stderr (its error message).
+        stderr: String,
     },
     /// The deck is not a valid server-mode job.
     BadJob(&'static str),
@@ -58,6 +60,8 @@ pub struct Worker {
     child: Child,
     stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
+    stderr: Option<ChildStderr>,
+    dead: bool,
 }
 
 impl Worker {
@@ -67,14 +71,19 @@ impl Worker {
             .arg("-s")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
-            .stderr(Stdio::null())
+            // nec2c writes to stderr only when it gives up, so the pipe can't
+            // fill during normal work; it is read after the process has died.
+            .stderr(Stdio::piped())
             .spawn()?;
         let stdin = child.stdin.take();
         let stdout = BufReader::new(child.stdout.take().expect("piped stdout"));
+        let stderr = child.stderr.take();
         Ok(Worker {
             child,
             stdin,
             stdout,
+            stderr,
+            dead: false,
         })
     }
 
@@ -122,16 +131,30 @@ impl Worker {
         });
         match read_result {
             (Ok(true), Ok(())) => Ok(output),
-            (Ok(false), _) | (_, Err(_)) => Err(WorkerError::Died {
-                partial_output: output,
-            }),
-            (Err(e), _) => Err(WorkerError::Io(e)),
+            (Ok(false), _) | (_, Err(_)) => {
+                self.dead = true;
+                self.stdin = None;
+                let _ = self.child.kill();
+                let _ = self.child.wait();
+                let mut stderr = String::new();
+                if let Some(mut e) = self.stderr.take() {
+                    let _ = e.read_to_string(&mut stderr);
+                }
+                Err(WorkerError::Died {
+                    partial_output: output,
+                    stderr,
+                })
+            }
+            (Err(e), _) => {
+                self.dead = true;
+                Err(WorkerError::Io(e))
+            }
         }
     }
 
     /// Whether the process is still running.
     pub fn is_alive(&mut self) -> bool {
-        matches!(self.child.try_wait(), Ok(None))
+        !self.dead && matches!(self.child.try_wait(), Ok(None))
     }
 }
 
