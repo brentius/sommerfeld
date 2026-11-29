@@ -8,7 +8,9 @@
 #
 # usage: unix.sh <file.dmg | file.AppImage> <Binary> <design.sfd>
 set -uo pipefail
-pkg=$1 binary=$2 design=$3
+binary=$2 design=$3
+# Absolute paths: the script changes directory to extract the AppImage.
+pkg=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 here=$(cd "$(dirname "$0")" && pwd)
 py=$(command -v python3 || command -v python)
 failures=0
