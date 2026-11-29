@@ -46,3 +46,19 @@ path = "tests/corpus/**"
 precedence = "closest"
 SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
 SPDX-License-Identifier = "MPL-2.0"
+
+# The desktop app's configuration, lock files, generated icons.
+[[annotations]]
+path = [
+  "app/package.json",
+  "app/package-lock.json",
+  "app/tsconfig.json",
+  "app/.gitignore",
+  "app/src-tauri/Cargo.lock",
+  "app/src-tauri/tauri.conf.json",
+  "app/src-tauri/capabilities/**",
+  "app/src-tauri/icons/**",
+]
+precedence = "closest"
+SPDX-FileCopyrightText = "2026 The Sommerfeld contributors"
+SPDX-License-Identifier = "GPL-3.0-or-later"

@@ -1,0 +1,25 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import App from "./App";
+import { commands } from "./bindings";
+import "./styles.css";
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <App />
+  </StrictMode>,
+);
+
+// Reveal the window only once the real layout has painted (spec section 9.5):
+// the first animation frame runs before that paint, the second after it.
+requestAnimationFrame(() =>
+  requestAnimationFrame(() => {
+    commands.appReady().then(
+      (r) => console.info(`window shown after ${(r.window_shown_ms ?? 0).toFixed(0)} ms`),
+      () => {},
+    );
+  }),
+);

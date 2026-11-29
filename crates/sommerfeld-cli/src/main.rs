@@ -157,6 +157,11 @@ enum Commands {
         #[arg(long)]
         json: bool,
     },
+    /// Open a design (or the app) in the desktop app; a running app takes it over.
+    Open {
+        /// The design file to open.
+        file: Option<PathBuf>,
+    },
     /// List the available engines and their versions.
     Engines,
 }
@@ -229,6 +234,7 @@ fn main() -> ExitCode {
         ),
         Commands::Convert { input, output } => convert(&input, output.as_deref()),
         Commands::Validate { case, dir, json } => validate::validate(&dir, case.as_deref(), json),
+        Commands::Open { file } => open_app(file.as_deref()),
         Commands::Engines => engines(),
     }
 }
@@ -362,6 +368,61 @@ fn convert(input: &Path, output: Option<&Path>) -> ExitCode {
         Err(e) => {
             eprintln!("error: {}:{}: {}", input.display(), e.line, e.message);
             ExitCode::from(EXIT_ERRORS)
+        }
+    }
+}
+
+/// The desktop app: `SOMMERFELD_APP`, or the app executable installed next to
+/// this CLI (spec section 9.5, item 9).
+fn find_app() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("SOMMERFELD_APP").map(PathBuf::from)
+        && p.is_file()
+    {
+        return Some(p);
+    }
+    let dir = std::env::current_exe().ok()?.parent()?.to_path_buf();
+    let exe = std::env::consts::EXE_SUFFIX;
+    ["Sommerfeld", "sommerfeld-app"]
+        .iter()
+        .map(|n| dir.join(format!("{n}{exe}")))
+        // On a case-insensitive file system "Sommerfeld.exe" can be this CLI
+        // itself (in a development build); never launch ourselves.
+        .find(|p| p.is_file() && !same_file(p, &std::env::current_exe().unwrap_or_default()))
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    let canon = |p: &Path| {
+        std::fs::canonicalize(p)
+            .map(|c| c.display().to_string().to_lowercase())
+            .ok()
+    };
+    canon(a).is_some() && canon(a) == canon(b)
+}
+
+fn open_app(file: Option<&Path>) -> ExitCode {
+    let Some(app) = find_app() else {
+        eprintln!("error: the Sommerfeld desktop app was not found next to this command");
+        eprintln!("  = help: install the app, or set SOMMERFELD_APP to its executable");
+        return ExitCode::from(EXIT_USAGE);
+    };
+    let mut cmd = Command::new(&app);
+    if let Some(f) = file {
+        if !f.is_file() {
+            eprintln!("error: {} doesn't exist", f.display());
+            return ExitCode::from(EXIT_USAGE);
+        }
+        cmd.arg(std::path::absolute(f).unwrap_or_else(|_| f.to_path_buf()));
+    }
+    match cmd
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+    {
+        Ok(_) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("error: can't start {}: {e}", app.display());
+            ExitCode::from(EXIT_USAGE)
         }
     }
 }

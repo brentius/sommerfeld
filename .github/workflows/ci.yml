@@ -115,3 +115,53 @@ jobs:
           path: |
             target/nec2c/
             m0-latency-*.md
+
+  app:
+    # The desktop app: frontend checks, then the Tauri shell's checks and
+    # tests (including that app/src/bindings/ matches the Rust types).
+    name: App (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: app/package-lock.json
+      - name: Linux webview libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
+      - name: Frontend type check, tests and build
+        working-directory: app
+        run: |
+          npm ci
+          npm run typecheck
+          npm test
+          npm run build
+      - name: Placeholder sidecars (tauri-build checks they exist; release builds stage real ones)
+        run: |
+          triple=$(rustc -vV | sed -n 's/^host: //p')
+          exe=""; case "$triple" in *windows*) exe=".exe";; esac
+          mkdir -p app/src-tauri/binaries
+          touch "app/src-tauri/binaries/sommerfeld-cli-$triple$exe" "app/src-tauri/binaries/nec2c-$triple$exe"
+      - name: Tauri shell checks and tests
+        working-directory: app/src-tauri
+        run: |
+          cargo fmt --check
+          cargo clippy --all-targets -- -D warnings
+          cargo test
+      - name: Licences of the app's Rust dependencies
+        if: runner.os == 'Linux'
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          manifest-path: app/src-tauri/Cargo.toml
+          arguments: --config deny.toml

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- SPDX-License-Identifier: MPL-2.0 -->
+  <!-- SPDX-FileCopyrightText: 2026 The Sommerfeld contributors -->
+  <rect width="512" height="512" rx="112" fill="#12324a"/>
+  <g fill="none" stroke="#7fd1ff" stroke-width="22" stroke-linecap="round">
+    <path d="M150 180a150 150 0 0 0 0 152"/>
+    <path d="M362 180a150 150 0 0 1 0 152"/>
+    <path d="M104 140a210 210 0 0 0 0 232" opacity="0.55"/>
+    <path d="M408 140a210 210 0 0 1 0 232" opacity="0.55"/>
+  </g>
+  <g stroke="#ffffff" stroke-width="28" stroke-linecap="round">
+    <line x1="256" y1="96" x2="256" y2="236"/>
+    <line x1="256" y1="276" x2="256" y2="416"/>
+  </g>
+  <circle cx="256" cy="256" r="16" fill="#ffb347"/>
+</svg>

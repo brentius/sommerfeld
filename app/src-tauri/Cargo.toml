@@ -1,0 +1,54 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# SPDX-FileCopyrightText: 2026 The Sommerfeld contributors
+
+# The desktop app's Tauri shell. It is its own Cargo workspace so that the
+# core workspace builds and tests without the webview toolchain; it uses the
+# core crates by path.
+[workspace]
+
+[package]
+name = "sommerfeld-app"
+description = "The Sommerfeld desktop app (Tauri shell)"
+license = "GPL-3.0-or-later"
+version = "0.0.0"
+edition = "2024"
+rust-version = "1.100"
+publish = false
+
+default-run = "sommerfeld-app"
+
+[lib]
+name = "sommerfeld_app"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-window-state = "2"
+tauri-plugin-dialog = "2"
+tauri-specta = { version = "=2.0.0-rc.29", features = ["derive", "typescript"] }
+specta = { version = "=2.0.0-rc.28", features = ["derive"] }
+specta-typescript = "0.0.15"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+notify = "8"
+dark-light = "2"
+toml_edit = "0.25"
+sommerfeld-model = { path = "../../crates/sommerfeld-model" }
+sommerfeld-mesh = { path = "../../crates/sommerfeld-mesh" }
+sommerfeld-engine = { path = "../../crates/sommerfeld-engine" }
+sommerfeld-nec2 = { path = "../../crates/sommerfeld-nec2" }
+
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
+[dev-dependencies]
+tempfile = "3"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+opt-level = 3
