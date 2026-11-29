@@ -17,6 +17,7 @@ pub mod channel;
 pub mod cli_shim;
 pub mod fatal;
 pub mod project;
+pub mod results;
 pub mod updates;
 pub mod view;
 
@@ -32,6 +33,7 @@ use tauri_specta::{Event, collect_commands, collect_events};
 
 use channel::Channel;
 use project::Project;
+use results::{ResultsChanged, SolveMode, Solver};
 use updates::{UpdateChanged, Updates, machine::UpdateState};
 use view::*;
 
@@ -330,6 +332,28 @@ fn cli_add_to_path(app: AppHandle) -> Res<String> {
     cli_shim::add_to_path(&dir)
 }
 
+/// Solve the design as it is now, in the background: `live` for one quick
+/// frequency while dragging, `full` for the sweep, pattern and trust checks.
+/// Results arrive as `ResultsChanged` events; returns the run number.
+#[tauri::command]
+#[specta::specta]
+fn solve(app: AppHandle, mode: SolveMode, analysis: Option<String>) -> u32 {
+    let (text, path) = {
+        let st = app.state::<AppState>();
+        let p = st.project.lock().expect("lock");
+        (p.history.text().to_string(), p.path.clone())
+    };
+    app.state::<Solver>()
+        .start(&app, text, path, mode, analysis)
+}
+
+/// Stop the running solve.
+#[tauri::command]
+#[specta::specta]
+fn cancel_solve(solver: tauri::State<'_, Solver>) {
+    solver.cancel();
+}
+
 /// The updater's state.
 #[tauri::command]
 #[specta::specta]
@@ -431,6 +455,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
             save,
             resolve_external_change,
             drag,
+            solve,
+            cancel_solve,
             update_state,
             update_check,
             update_download,
@@ -443,7 +469,8 @@ pub fn specta_builder() -> tauri_specta::Builder<tauri::Wry> {
         .events(collect_events![
             ProjectChanged,
             OpenRequested,
-            UpdateChanged
+            UpdateChanged,
+            ResultsChanged
         ])
 }
 
@@ -532,6 +559,7 @@ pub fn run() {
             builder.mount_events(app);
             let handle = app.handle().clone();
             app.manage(Updates::new(&handle));
+            app.manage(Solver::default());
             Updates::start(&handle);
             milestone(&handle, "setup_ms");
 

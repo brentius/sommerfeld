@@ -41,6 +41,26 @@ New, Open and closing the window ask before discarding unsaved changes, and so d
 
 If the file changes on disk while you have unsaved changes, the app asks what to do: **combine both** (offered when the two sets of changes touch different lines; the result stays unsaved so you can check it), use the file on disk, or keep yours. Without unsaved changes it simply reloads (and the reload can be undone).
 
+## Results and live mode
+
+**Live mode** (the lightning button, on by default) solves as you work, with the same engine and checks as `sommerfeld solve` and `sommerfeld check --goals`:
+
+- **While you drag a slider**, the app solves only the design frequency, impedance and currents, many times a second, and shows the result as a dot on the plots over the last full sweep (dashed). Exact (Sommerfeld) real ground is replaced by the faster reflection approximation, and designs with more than 200 segments are solved on a proportionally coarser mesh; the status bar says **approx. ground** or **coarse mesh** when that happens.
+- **When the design settles** (150 ms after the last change), it runs the full sweep through the results cache, then the currents and the full 3D pattern at the centre frequency, then the goals and the trust checks: energy balance, the Average Gain Test and the convergence check (the mesh twice as fine). The status bar shows progress, the time taken and **converged** or **not converged**.
+
+Turn live mode off to solve only when you ask: **Solve** (F5) in the toolbar or the Inspect menu.
+
+The result tabs, next to Table, Text and Problems:
+
+- **SWR**: SWR and return loss against frequency, with the 2:1 line.
+- **Impedance**: resistance and reactance against frequency.
+- **Smith**: the reflection coefficient on a Smith chart normalized to the port's reference impedance.
+- **Pattern**: azimuth and elevation cuts through the peak, and the pattern figures: gain, directivity, efficiency, peak direction, takeoff angle, front-to-back ratio, beamwidths and circular-polarization gains.
+- **Currents**: the current along a wire (pick it, or select it in the model), for a 1 V source. The 3D view also colours the wires by current (the scale is at the top right), and can show the 3D pattern around the model (display options on the left).
+- **Checks**: each goal and trust check, passed, failed or not applicable, with its numbers.
+
+Every plot shows the previous solve as a faded dashed line, so you see what your last edit did. To compare designs, **Pin as A** and **Pin as B** keep snapshots of the current results, drawn in their own colours until you unpin them. Hover over any plot for the exact values.
+
 ## Opening designs from anywhere
 
 A second launch never starts a second copy: double-clicking another design, or running `sommerfeld open design.sfd`, hands the file to the running app and brings its window forward.

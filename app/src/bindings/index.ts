@@ -34,6 +34,14 @@ export const commands = {
 	 *  which parameter changes.
 	 */
 	drag: (handle: DragHandle, to: [(number | null), (number | null), (number | null)], snap: string | null, param: string | null, options?: InvokeOptions) => __TAURI_INVOKE<DragResult_Serialize>("drag", { handle, to, snap, param }, options),
+	/**
+	 *  Solve the design as it is now, in the background: `live` for one quick
+	 *  frequency while dragging, `full` for the sweep, pattern and trust checks.
+	 *  Results arrive as `ResultsChanged` events; returns the run number.
+	 */
+	solve: (mode: SolveMode, analysis: string | null, options?: InvokeOptions) => __TAURI_INVOKE<number>("solve", { mode, analysis }, options),
+	/**  Stop the running solve. */
+	cancelSolve: (options?: InvokeOptions) => __TAURI_INVOKE<void>("cancel_solve", undefined, options),
 	/**  The updater's state. */
 	updateState: (options?: InvokeOptions) => __TAURI_INVOKE<UpdateState_Serialize>("update_state", undefined, options),
 	/**  Ask the update feed now (and download a newer version in the background). */
@@ -59,6 +67,7 @@ export const commands = {
 export const events = {
 	openRequested: makeEvent<OpenRequested, OpenRequested>("open-requested"),
 	projectChanged: makeEvent<ProjectChanged_Serialize, ProjectChanged_Deserialize>("project-changed"),
+	resultsChanged: makeEvent<ResultsChanged_Serialize, ResultsChanged_Deserialize>("results-changed"),
 	updateChanged: makeEvent<UpdateChanged_Serialize, UpdateChanged_Deserialize>("update-changed"),
 };
 
@@ -73,6 +82,29 @@ export type AppInfo = {
 	channel: ReleaseChannel,
 	/**  The terminal command this build sets up. */
 	command: string,
+};
+
+/**  One trust check or goal, ready to show. */
+export type CheckView = CheckView_Serialize | CheckView_Deserialize;
+
+/**  One trust check or goal, ready to show. */
+export type CheckView_Deserialize = {
+	/**  What was checked. */
+	label: string,
+	/**  Passed (`None`: couldn't be run, see `detail`). */
+	passed?: boolean | null,
+	/**  The numbers, in words. */
+	detail: string,
+};
+
+/**  One trust check or goal, ready to show. */
+export type CheckView_Serialize = {
+	/**  What was checked. */
+	label: string,
+	/**  Passed (`None`: couldn't be run, see `detail`). */
+	passed: boolean | null,
+	/**  The numbers, in words. */
+	detail: string,
 };
 
 /**  Whether the `sommerfeld` command is available in terminals. */
@@ -96,6 +128,20 @@ export type CliStatus_Serialize = {
 	on_path: boolean,
 	/**  What adding it to PATH would change, shown before doing it. */
 	plan: string,
+};
+
+/**  The current on one segment. */
+export type CurrentSegment = {
+	/**  The element it belongs to. */
+	element: string,
+	/**  First end, metres. */
+	start: [(number | null), (number | null), (number | null)],
+	/**  Second end, metres. */
+	end: [(number | null), (number | null), (number | null)],
+	/**  |I|, amps (for a 1 V source). */
+	magnitude: number | null,
+	/**  Phase, degrees. */
+	phase: number | null,
 };
 
 /**  A diagnostic with its position resolved to lines and columns (1-based). */
@@ -352,12 +398,111 @@ export type ParamView_Serialize = {
 	dimension: string,
 };
 
+/**  The far-field gain on a theta/phi grid at one frequency, with its metrics. */
+export type PatternView = PatternView_Serialize | PatternView_Deserialize;
+
+/**  The far-field gain on a theta/phi grid at one frequency, with its metrics. */
+export type PatternView_Deserialize = {
+	/**  Hz. */
+	frequency: number | null,
+	/**  Polar angles from the zenith, degrees. */
+	thetas: (number | null)[],
+	/**  Azimuths from +x, degrees. */
+	phis: (number | null)[],
+	/**  Realized gain, dBi, theta-major (`thetas.len() * phis.len()`), floored at -60. */
+	gain_dbi: (number | null)[],
+	/**  Peak gain, dBi. */
+	peak_dbi: number | null,
+	/**  Peak directivity, dBi. */
+	directivity_dbi: number | null,
+	/**  Radiation efficiency, 0 to 1. */
+	efficiency: number | null,
+	/**  Direction of the peak, degrees. */
+	peak_theta: number | null,
+	/**  See `peak_theta`. */
+	peak_phi: number | null,
+	/**  Elevation of the peak above the horizon, degrees. */
+	takeoff: number | null,
+	/**  Front-to-back ratio, dB. */
+	front_to_back_db?: number | null,
+	/**  Half-power beamwidth in azimuth, degrees. */
+	beamwidth_az?: number | null,
+	/**  Half-power beamwidth in elevation, degrees. */
+	beamwidth_el?: number | null,
+	/**  Peak RHCP gain, dBic. */
+	rhcp_dbi: number | null,
+	/**  Peak LHCP gain, dBic. */
+	lhcp_dbi: number | null,
+};
+
+/**  The far-field gain on a theta/phi grid at one frequency, with its metrics. */
+export type PatternView_Serialize = {
+	/**  Hz. */
+	frequency: number | null,
+	/**  Polar angles from the zenith, degrees. */
+	thetas: (number | null)[],
+	/**  Azimuths from +x, degrees. */
+	phis: (number | null)[],
+	/**  Realized gain, dBi, theta-major (`thetas.len() * phis.len()`), floored at -60. */
+	gain_dbi: (number | null)[],
+	/**  Peak gain, dBi. */
+	peak_dbi: number | null,
+	/**  Peak directivity, dBi. */
+	directivity_dbi: number | null,
+	/**  Radiation efficiency, 0 to 1. */
+	efficiency: number | null,
+	/**  Direction of the peak, degrees. */
+	peak_theta: number | null,
+	/**  See `peak_theta`. */
+	peak_phi: number | null,
+	/**  Elevation of the peak above the horizon, degrees. */
+	takeoff: number | null,
+	/**  Front-to-back ratio, dB. */
+	front_to_back_db: number | null,
+	/**  Half-power beamwidth in azimuth, degrees. */
+	beamwidth_az: number | null,
+	/**  Half-power beamwidth in elevation, degrees. */
+	beamwidth_el: number | null,
+	/**  Peak RHCP gain, dBic. */
+	rhcp_dbi: number | null,
+	/**  Peak LHCP gain, dBic. */
+	lhcp_dbi: number | null,
+};
+
 /**  A named point, metres. */
 export type PointView = {
 	/**  The name. */
 	name: string,
 	/**  Position. */
 	position: [(number | null), (number | null), (number | null)],
+};
+
+/**  One frequency at one port. */
+export type PortPoint = {
+	/**  Hz. */
+	f: number | null,
+	/**  Resistance, ohms. */
+	r: number | null,
+	/**  Reactance, ohms. */
+	x: number | null,
+	/**  SWR against the port's z0 (capped at 999). */
+	swr: number | null,
+	/**  Return loss, dB (capped at 99). */
+	rl: number | null,
+	/**  Reflection coefficient, real part. */
+	gamma_re: number | null,
+	/**  Reflection coefficient, imaginary part. */
+	gamma_im: number | null,
+};
+
+/**  A port's values over the frequencies solved so far. */
+export type PortSeries = {
+	/**  The source id. */
+	id: string,
+	/**  Reference impedance, ohms. */
+	z0: number | null,
+	/**  In frequency order. */
+	points: PortPoint[],
 };
 
 /**  The open design changed outside a command (on disk, or a file handed over by a second launch). */
@@ -496,6 +641,113 @@ export type ReleaseNote_Serialize = {
 	body: string,
 };
 
+/**  New or updated results. */
+export type ResultsChanged = ResultsChanged_Serialize | ResultsChanged_Deserialize;
+
+/**  New or updated results. */
+export type ResultsChanged_Deserialize = ResultsView_Deserialize;
+
+/**  New or updated results. */
+export type ResultsChanged_Serialize = ResultsView_Serialize;
+
+/**  Everything a run has produced so far. */
+export type ResultsView = ResultsView_Serialize | ResultsView_Deserialize;
+
+/**  Everything a run has produced so far. */
+export type ResultsView_Deserialize = {
+	/**  Increases with every run. */
+	run: number,
+	/**  Live or full. */
+	mode: SolveMode,
+	/**  Where the run is. */
+	state: RunState,
+	/**  Why it failed. */
+	error?: string | null,
+	/**  The analysis solved. */
+	analysis: string,
+	/**  Milliseconds since the run started. */
+	elapsed_ms: number | null,
+	/**  Frequencies done, and in total. */
+	done: number,
+	/**  See `done`. */
+	total: number,
+	/**  How many came from the cache. */
+	cached: number,
+	/**  Exact ground was replaced by the reflection approximation (live). */
+	approx_ground: boolean,
+	/**  The segments solved, and in the design's own mesh (they differ for a coarse live mesh). */
+	segments: number,
+	/**  See `segments`. */
+	design_segments: number,
+	/**  The design frequency, Hz. */
+	design_frequency: number | null,
+	/**  Port values. */
+	ports: PortSeries[],
+	/**  Currents at the centre (full) or design (live) frequency. */
+	currents: CurrentSegment[],
+	/**  The frequency the currents are at, Hz. */
+	currents_frequency?: number | null,
+	/**  The pattern at the centre frequency (full runs). */
+	pattern?: PatternView_Deserialize | null,
+	/**  Goals and trust checks (full runs, at the end). */
+	trust?: TrustView_Deserialize | null,
+};
+
+/**  Everything a run has produced so far. */
+export type ResultsView_Serialize = {
+	/**  Increases with every run. */
+	run: number,
+	/**  Live or full. */
+	mode: SolveMode,
+	/**  Where the run is. */
+	state: RunState,
+	/**  Why it failed. */
+	error: string | null,
+	/**  The analysis solved. */
+	analysis: string,
+	/**  Milliseconds since the run started. */
+	elapsed_ms: number | null,
+	/**  Frequencies done, and in total. */
+	done: number,
+	/**  See `done`. */
+	total: number,
+	/**  How many came from the cache. */
+	cached: number,
+	/**  Exact ground was replaced by the reflection approximation (live). */
+	approx_ground: boolean,
+	/**  The segments solved, and in the design's own mesh (they differ for a coarse live mesh). */
+	segments: number,
+	/**  See `segments`. */
+	design_segments: number,
+	/**  The design frequency, Hz. */
+	design_frequency: number | null,
+	/**  Port values. */
+	ports: PortSeries[],
+	/**  Currents at the centre (full) or design (live) frequency. */
+	currents: CurrentSegment[],
+	/**  The frequency the currents are at, Hz. */
+	currents_frequency: number | null,
+	/**  The pattern at the centre frequency (full runs). */
+	pattern: PatternView_Serialize | null,
+	/**  Goals and trust checks (full runs, at the end). */
+	trust: TrustView_Serialize | null,
+};
+
+/**  How a run is going. */
+export type RunState = 
+/**  Solving the sweep. */
+"sweeping" | 
+/**  The sweep is in; solving the pattern and currents. */
+"pattern" | 
+/**  Running the goals and trust checks. */
+"checking" | 
+/**  Finished. */
+"done" | 
+/**  Replaced by a newer run. */
+"cancelled" | 
+/**  Failed; see `error`. */
+"failed";
+
 /**  One straight segment for the 3D view, in metres. */
 export type SegmentView = {
 	/**  Index into `ProjectView::elements`. */
@@ -507,6 +759,13 @@ export type SegmentView = {
 	/**  Wire radius. */
 	radius: number | null,
 };
+
+/**  Live or full. */
+export type SolveMode = 
+/**  One frequency while something is being dragged. */
+"live" | 
+/**  The whole analysis, then the trust checks. */
+"full";
 
 /**  A span in the design text. */
 export type SpanView = {
@@ -524,6 +783,25 @@ export type SpanView = {
 export type StartupReport = {
 	/**  Milliseconds from process start to the window being shown. */
 	window_shown_ms: number | null,
+};
+
+/**  The goals and trust checks of a full run. */
+export type TrustView = TrustView_Serialize | TrustView_Deserialize;
+
+/**  The goals and trust checks of a full run. */
+export type TrustView_Deserialize = {
+	/**  Whether the convergence check passed (`None` if it couldn't run). */
+	converged?: boolean | null,
+	/**  Goals, then energy balance, Average Gain Test and convergence. */
+	checks: CheckView_Deserialize[],
+};
+
+/**  The goals and trust checks of a full run. */
+export type TrustView_Serialize = {
+	/**  Whether the convergence check passed (`None` if it couldn't run). */
+	converged: boolean | null,
+	/**  Goals, then energy balance, Average Gain Test and convergence. */
+	checks: CheckView_Serialize[],
 };
 
 /**  The update state changed. */

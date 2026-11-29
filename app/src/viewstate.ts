@@ -8,7 +8,7 @@ import { createContext, useContext, useMemo, useState, useSyncExternalStore } fr
 
 export type ViewName = "3d" | "front" | "side" | "top";
 export type Tool = "select" | "wire";
-export type Display = { grid: boolean; axes: boolean; points: boolean; ticks: boolean };
+export type Display = { grid: boolean; axes: boolean; points: boolean; ticks: boolean; currents: boolean; pattern: boolean };
 export type V3 = [number, number, number];
 
 export type ViewState = {
@@ -37,7 +37,7 @@ export function useViewState(): ViewState {
 const DISPLAY_KEY = "sommerfeld-display";
 
 function loadDisplay(): Display {
-  const d: Display = { grid: true, axes: true, points: true, ticks: true };
+  const d: Display = { grid: true, axes: true, points: true, ticks: true, currents: true, pattern: false };
   try {
     return { ...d, ...JSON.parse(localStorage.getItem(DISPLAY_KEY) ?? "{}") };
   } catch {

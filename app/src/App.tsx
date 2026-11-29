@@ -13,11 +13,26 @@ import { Problems } from "./components/Problems";
 import { UpdatePill, UpdatesDialog, useUpdates } from "./components/Updates";
 import { CursorReadout, MenuBar, ToolButton, type Command, type Menu } from "./components/Chrome";
 import { ViewContext, useViewState, useViewStateRoot } from "./viewstate";
+import { ResultsContext, useResults, useResultsRoot } from "./results";
+import { interaction } from "./store";
+import { ResultsTabBody, type ResultsTab } from "./components/ResultsTabs";
 import { DEFAULT_SIZES, Splitter, usePanelSizes } from "./components/Splitter";
 import { commands, type CliStatus_Serialize } from "./bindings";
 import { frequency } from "./util";
 
-type Tab = "table" | "text" | "problems";
+type Tab = "table" | "text" | "problems" | ResultsTab;
+
+const TABS: { id: Tab; title: string }[] = [
+  { id: "table", title: "Table" },
+  { id: "text", title: "Text" },
+  { id: "problems", title: "Problems" },
+  { id: "swr", title: "SWR" },
+  { id: "impedance", title: "Impedance" },
+  { id: "smith", title: "Smith" },
+  { id: "pattern", title: "Pattern" },
+  { id: "currents", title: "Currents" },
+  { id: "checks", title: "Checks" },
+];
 
 function Palette({ commands: cmds, onClose }: { commands: Command[]; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -94,6 +109,45 @@ function Shell() {
   const store = useStore();
   const { project, actions, error, notice, choice, selection } = store;
   const vs = useViewState();
+  const res = useResults();
+
+  // Live mode (spec 9.3): while a slider moves, a quick one-frequency solve per
+  // change (one at a time); once the design settles, the full solve after 150 ms.
+  const liveBusy = useRef(false);
+  const livePending = useRef(false);
+  const settle = useRef<number | null>(null);
+  const solveable = !!project?.resolved && !project.stale;
+  const scheduleFull = () => {
+    if (settle.current) window.clearTimeout(settle.current);
+    settle.current = window.setTimeout(() => {
+      settle.current = null;
+      res.solve("full");
+    }, 150);
+  };
+  useEffect(() => {
+    if (!res.liveMode || !solveable) return;
+    if (interaction.active) {
+      if (liveBusy.current) livePending.current = true;
+      else {
+        liveBusy.current = true;
+        res.solve("live");
+      }
+    } else scheduleFull();
+  }, [project?.text, res.liveMode, solveable]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (res.current?.mode !== "live" || res.current.state === "sweeping") return;
+    liveBusy.current = false;
+    if (livePending.current && interaction.active) {
+      livePending.current = false;
+      liveBusy.current = true;
+      res.solve("live");
+    }
+  }, [res.current]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const end = () => res.liveMode && scheduleFull();
+    window.addEventListener("sommerfeld-interaction-end", end);
+    return () => window.removeEventListener("sommerfeld-interaction-end", end);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
   const [tab, setTab] = useState<Tab>("table");
   const [palette, setPalette] = useState(false);
   const text = useRef<TextViewHandle>(null);
@@ -134,7 +188,13 @@ function Shell() {
     problems: { id: "problems", title: "Problems", run: () => setTab("problems"), checked: tab === "problems" },
     select: { id: "tool-select", title: "Select and drag", keys: "Esc", icon: "select", run: () => vs.setTool("select"), checked: vs.tool === "select" },
     wire: { id: "tool-wire", title: "Place wire", keys: "W", icon: "wire", run: () => vs.setTool("wire"), checked: vs.tool === "wire" },
-    check: { id: "check", title: "Model checks", icon: "check", run: () => setTab("problems") },
+    check: { id: "check", title: "Goals and trust checks", icon: "check", run: () => setTab("checks") },
+    solveNow: { id: "solve", title: "Solve", keys: "F5", icon: "play", run: () => res.solve("full"), enabled: solveable },
+    live: { id: "live", title: "Live mode: solve as you edit", icon: "bolt", run: () => res.setLiveMode(!res.liveMode), checked: res.liveMode },
+    pinA: { id: "pin-a", title: "Pin the results as A", run: () => res.pin("a"), enabled: !!res.full },
+    pinB: { id: "pin-b", title: "Pin the results as B", run: () => res.pin("b"), enabled: !!res.full },
+    showCurrents: { id: "currents", title: "Show currents on the wires", icon: "current", run: () => vs.toggle("currents"), checked: vs.display.currents },
+    showPattern: { id: "pattern", title: "Show the 3D pattern", icon: "pattern", run: () => vs.toggle("pattern"), checked: vs.display.pattern },
     updates: { id: "updates", title: "Updates and version…", run: () => setUpdatesOpen(true) },
     checkUpdates: {
       id: "check-updates",
@@ -149,9 +209,9 @@ function Shell() {
   const menus: Menu[] = [
     { title: "File", items: [c.new, c.open, "-", c.save, c.saveAs, "-", c.close] },
     { title: "Edit", items: [c.undo, c.redo, "-", c.del, "-", c.palette] },
-    { title: "View", items: [c.v3d, c.vFront, c.vSide, c.vTop, "-", c.fit, "-", c.grid, c.axes, c.points, c.ticks, "-", c.table, c.textTab, c.problems] },
+    { title: "View", items: [c.v3d, c.vFront, c.vSide, c.vTop, "-", c.fit, "-", c.grid, c.axes, c.points, c.ticks, c.showCurrents, c.showPattern, "-", c.table, c.textTab, c.problems] },
     { title: "Place", items: [c.wire] },
-    { title: "Inspect", items: [c.check] },
+    { title: "Inspect", items: [c.solveNow, c.live, "-", c.check, "-", c.pinA, c.pinB] },
     { title: "Help", items: [c.updates, c.checkUpdates] },
   ];
   const all: Command[] = Object.values(c);
@@ -180,6 +240,7 @@ function Shell() {
         return;
       }
       // Single keys, as in EDA tools, only when not typing.
+      if (e.key === "F5") return go(() => res.solve("full"));
       if (typing || e.altKey) return;
       if (e.key === "Home") go(vs.zoomFit);
       else if (e.key === "Escape") vs.setTool("select");
@@ -238,6 +299,9 @@ function Shell() {
         <ToolButton cmd={c.fit} />
         <span className="tsep" />
         <ToolButton cmd={c.del} />
+        <span className="tsep" />
+        <ToolButton cmd={c.solveNow} />
+        <ToolButton cmd={c.live} />
         <ToolButton cmd={c.check} />
         <span className="spacer" />
         <span className="doc-title" title={project?.path ?? "Not saved yet"}>
@@ -286,6 +350,8 @@ function Shell() {
               <ToolButton cmd={c.axes} />
               <ToolButton cmd={c.points} />
               <ToolButton cmd={c.ticks} />
+              <ToolButton cmd={c.showCurrents} />
+              <ToolButton cmd={c.showPattern} />
             </div>
             <View3D />
             <div className="vtoolbar" role="toolbar" aria-label="Tools">
@@ -296,10 +362,15 @@ function Shell() {
           <Splitter axis="y" sign={-1} value={sizes.bottom} onChange={(v) => setSize("bottom", v)} onReset={() => setSize("bottom", DEFAULT_SIZES.bottom)} label="Resize the bottom panel" />
           <div className="bottom">
             <nav className="tabs" role="tablist">
-              {(["table", "text", "problems"] as Tab[]).map((t) => (
-                <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? "active" : ""} onClick={() => setTab(t)}>
-                  {t === "table" ? "Table" : t === "text" ? "Text" : "Problems"}
+              {TABS.map(({ id: t, title }) => (
+                <button key={t} role="tab" aria-selected={tab === t} className={`${tab === t ? "active" : ""} ${t === "swr" ? "tab-gap" : ""}`} onClick={() => setTab(t)}>
+                  {title}
                   {t === "problems" && counts.e + counts.w > 0 && <span className={`badge ${counts.e ? "bad" : "warnc"}`}>{counts.e + counts.w}</span>}
+                  {t === "checks" && res.full?.trust && (
+                    <span className={`badge ${res.full.trust.checks.some((x) => x.passed === false) ? "bad" : ""}`}>
+                      {res.full.trust.checks.some((x) => x.passed === false) ? "!" : "✓"}
+                    </span>
+                  )}
                 </button>
               ))}
             </nav>
@@ -314,6 +385,7 @@ function Shell() {
               <div hidden={tab !== "problems"}>
                 <Problems onJump={(s, e) => (setTab("text"), setTimeout(() => text.current?.jump(s, e)))} />
               </div>
+              {!["table", "text", "problems"].includes(tab) && <ResultsTabBody tab={tab as ResultsTab} />}
             </div>
           </div>
         </section>
@@ -339,6 +411,8 @@ function Shell() {
             {counts.w > 0 && <span className="warnc">{counts.w} warning{counts.w > 1 ? "s" : ""}</span>}
           </button>
         )}
+        <span className="ssep" />
+        <SolveStatus onChecks={() => setTab("checks")} />
         <span className="spacer" />
         <UpdatePill state={updates.state} onOpen={() => setUpdatesOpen(true)} />
         <span title={project?.engine ? `Solver engine: ${project.engine}` : "The solver engine"}>
@@ -378,13 +452,43 @@ function Shell() {
   );
 }
 
+/** The status bar's solve state: progress, time, approximations, convergence. */
+function SolveStatus({ onChecks }: { onChecks: () => void }) {
+  const { current, full, liveMode } = useResults();
+  const r = current;
+  if (!r) return <span className="muted">{liveMode ? "live mode on" : "not solved"}</span>;
+  const secs = (ms: number) => (ms < 1000 ? `${Math.round(ms)} ms` : `${(ms / 1000).toFixed(1)} s`);
+  const notes = [r.approx_ground && "approx. ground", r.segments < r.design_segments && `coarse mesh (${r.segments} seg)`].filter(Boolean).join(", ");
+  if (r.state === "failed") return <span className="bad" title={r.error ?? undefined}>solve failed</span>;
+  // The convergence badge belongs to the solve on screen: only when the latest run is that full solve.
+  const conv = r.mode === "full" && full?.run === r.run ? full.trust?.converged : undefined;
+  return (
+    <span className="solve-status">
+      {r.state === "sweeping" && `solving ${r.done}/${r.total}…`}
+      {r.state === "pattern" && "pattern…"}
+      {r.state === "checking" && "checking…"}
+      {r.state === "done" && (r.mode === "live" ? `live ${secs(r.elapsed_ms)}` : `solved in ${secs(r.elapsed_ms)}${r.cached ? ` (${r.cached} cached)` : ""}`)}
+      {notes && <span className="warnc"> · {notes}</span>}
+      {conv !== undefined && conv !== null && (
+        <button className={`link status-link ${conv ? "okc" : "warnc"}`} onClick={onChecks}>
+          {" "}
+          · {conv ? "✓ converged" : "⚠ not converged"}
+        </button>
+      )}
+    </span>
+  );
+}
+
 export default function App() {
   const store = useProjectStore();
   const view = useViewStateRoot();
+  const results = useResultsRoot();
   return (
     <StoreContext.Provider value={store}>
       <ViewContext.Provider value={view}>
-        <Shell />
+        <ResultsContext.Provider value={results}>
+          <Shell />
+        </ResultsContext.Provider>
       </ViewContext.Provider>
     </StoreContext.Provider>
   );

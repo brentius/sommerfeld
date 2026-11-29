@@ -43,6 +43,8 @@ sommerfeld-model = { path = "../../crates/sommerfeld-model" }
 sommerfeld-mesh = { path = "../../crates/sommerfeld-mesh" }
 sommerfeld-engine = { path = "../../crates/sommerfeld-engine" }
 sommerfeld-nec2 = { path = "../../crates/sommerfeld-nec2" }
+sommerfeld-analysis = { path = "../../crates/sommerfeld-analysis" }
+sommerfeld-cache = { path = "../../crates/sommerfeld-cache" }
 tauri-plugin-updater = "2"
 semver = "1"
 

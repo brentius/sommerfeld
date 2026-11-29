@@ -3459,6 +3459,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "rmp"
+version = "0.8.15"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ba8be72d372b2c9b35542551678538b562e7cf86c3315773cae48dfbfe7790c"
+dependencies = [
+ "num-traits",
+]
+
+[[package]]
+name = "rmp-serde"
+version = "1.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72f81bee8c8ef9b577d1681a70ebbc962c232461e397b22c208c43c04b67a155"
+dependencies = [
+ "rmp",
+ "serde",
+]
+
+[[package]]
 name = "rustc-hash"
 version = "2.1.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3989,6 +4008,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sommerfeld-analysis"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sommerfeld-cache",
+ "sommerfeld-engine",
+ "sommerfeld-mesh",
+ "sommerfeld-model",
+]
+
+[[package]]
 name = "sommerfeld-app"
 version = "0.1.0"
 dependencies = [
@@ -3999,6 +4029,8 @@ dependencies = [
  "semver",
  "serde",
  "serde_json",
+ "sommerfeld-analysis",
+ "sommerfeld-cache",
  "sommerfeld-engine",
  "sommerfeld-mesh",
  "sommerfeld-model",
@@ -4015,6 +4047,16 @@ dependencies = [
  "tempfile",
  "toml_edit 0.25.21+spec-1.1.0",
  "winreg 0.55.0",
+]
+
+[[package]]
+name = "sommerfeld-cache"
+version = "0.1.0"
+dependencies = [
+ "rmp-serde",
+ "serde",
+ "sha2 0.11.2",
+ "sommerfeld-engine",
 ]
 
 [[package]]

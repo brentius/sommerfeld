@@ -52,7 +52,12 @@ export type Actions = {
   confirmDiscard: () => Promise<boolean>;
   dismissError: () => void;
   dismissNotice: () => void;
+  /** A slider (or other live control) is being dragged: live mode solves quickly meanwhile. */
+  setInteracting: (on: boolean) => void;
 };
+
+/** Whether a live control is being dragged right now (read by live mode). */
+export const interaction = { active: false };
 
 /** A drag that needs the user to pick the parameter to change. */
 export type ParamChoice = { params: string[]; pick: (param: string | null) => void };
@@ -232,6 +237,12 @@ export function useProjectStore(): Store {
     confirmDiscard,
     dismissError: () => setError(null),
     dismissNotice: () => setNotice(null),
+    setInteracting: (on) => {
+      if (interaction.active === on) return;
+      interaction.active = on;
+      // The end of a drag settles the design: live mode then runs the full solve.
+      if (!on) window.dispatchEvent(new Event("sommerfeld-interaction-end"));
+    },
   };
 
   const setFlush = useCallback((f: (() => void) | null) => {

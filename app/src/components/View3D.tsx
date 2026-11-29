@@ -23,6 +23,7 @@ import type { Project } from "../store";
 import type { DragHandle } from "../bindings";
 import { gridStep, sig, unitFactor } from "../util";
 import { cursorStore, useViewState, workPlane, type V3, type ViewName } from "../viewstate";
+import { useResults, type Results } from "../results";
 
 type SegmentView = Project["segments"][number];
 
@@ -38,6 +39,65 @@ const C = {
   tick: "#9fd3ff",
   preview: "#ffd166",
 };
+
+/**
+ * The current ramp: one hue (blue), dim to bright, because the canvas is dark
+ * (bright = strong). Steps from the reference sequential blue ramp.
+ */
+const RAMP = ["#0f4a96", "#1b64be", "#257de0", "#519ced", "#84b9f3", "#b6d5f8", "#e6f1fe"];
+export function rampColor(t: number): string {
+  const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);
+  const i = Math.min(RAMP.length - 2, Math.floor(x));
+  return new THREE.Color(RAMP[i]).lerp(new THREE.Color(RAMP[i + 1]), x - i).getStyle();
+}
+
+/** The 3D pattern: a gain surface around the model, radius by gain (30 dB range), coloured by gain. */
+function PatternSurface({ r, center, size }: { r: Results; center: THREE.Vector3; size: number }) {
+  const geometry = useMemo(() => {
+    const p = r.pattern;
+    if (!p) return null;
+    const nt = p.thetas.length;
+    const np = p.phis.length;
+    const full = p.phis[np - 1] + (p.phis[1] - p.phis[0]) >= 359.9;
+    const floor = p.peak_dbi - 30;
+    const pos: number[] = [];
+    const col: number[] = [];
+    for (let i = 0; i < nt; i++) {
+      for (let j = 0; j < np; j++) {
+        const g = p.gain_dbi[i * np + j];
+        const t = Math.max(0, (g - floor) / 30);
+        const rr = size * 0.55 * t;
+        const th = (p.thetas[i] * Math.PI) / 180;
+        const ph = (p.phis[j] * Math.PI) / 180;
+        pos.push(rr * Math.sin(th) * Math.cos(ph), rr * Math.sin(th) * Math.sin(ph), rr * Math.cos(th));
+        const c = new THREE.Color(rampColor(t));
+        col.push(c.r, c.g, c.b);
+      }
+    }
+    const idx: number[] = [];
+    for (let i = 0; i < nt - 1; i++) {
+      for (let j = 0; j < (full ? np : np - 1); j++) {
+        const a = i * np + j;
+        const b = i * np + ((j + 1) % np);
+        const c2 = (i + 1) * np + j;
+        const d = (i + 1) * np + ((j + 1) % np);
+        idx.push(a, c2, b, b, c2, d);
+      }
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    geo.setIndex(idx);
+    geo.computeVertexNormals();
+    return geo;
+  }, [r, size]);
+  if (!geometry) return null;
+  return (
+    <mesh geometry={geometry} position={center} raycast={() => null}>
+      <meshStandardMaterial vertexColors transparent opacity={0.5} side={THREE.DoubleSide} depthWrite={false} />
+    </mesh>
+  );
+}
 
 function bounds(segs: SegmentView[], points: Project["points"]) {
   const box = new THREE.Box3();
@@ -272,6 +332,12 @@ function Ticks({ segs, size }: { segs: SegmentView[]; size: number }) {
 export function View3D() {
   const { project, selection, select, actions } = useStore();
   const vs = useViewState();
+  const res = useResults();
+  // Currents: the live result while dragging, else the latest full solve. They
+  // colour the wires only when they belong to this mesh (not a coarse live one).
+  const curRun = res.live ?? (res.current?.mode === "full" && res.current.currents.length ? res.current : res.full);
+  const curs = curRun && curRun.currents.length === (project?.segments.length ?? -1) ? curRun.currents : null;
+  const maxI = curs ? Math.max(...curs.map((c) => c.magnitude), 1e-30) : 1;
   const { view, fit, display, tool } = vs;
   const [drag, setDrag] = useState<Drag | null>(null);
   const [wireStart, setWireStart] = useState<{ at: V3; point?: string } | null>(null);
@@ -367,7 +433,7 @@ export function View3D() {
             key={i}
             s={s}
             scale={size}
-            color={s.element === selectedIndex ? C.selected : C.wire}
+            color={s.element === selectedIndex ? C.selected : display.currents && curs ? rampColor(curs[i].magnitude / maxI) : C.wire}
             onPick={() => {
               const e = project?.elements[s.element];
               if (e && tool === "select") select({ kind: "element", id: e.id });
@@ -375,6 +441,7 @@ export function View3D() {
           />
         ))}
         {display.ticks && <Ticks segs={segs} size={size} />}
+        {display.pattern && res.full?.pattern && <PatternSurface r={res.full} center={center} size={size} />}
         {display.points &&
           points.map((p) =>
             editable && tool === "select" ? (
@@ -433,6 +500,14 @@ export function View3D() {
         )}
         {wireStart && <PreviewFollower onMove={setHoverAt} />}
       </Canvas>
+      {display.currents && curs && curRun && (
+        <div className="overlay-scale" title="Current magnitude for a 1 V source">
+          <span>|I|</span>
+          <span className="scale-bar" style={{ background: `linear-gradient(to right, ${RAMP.join(", ")})` }} />
+          <span>{sig(maxI * 1e3, 3)} mA</span>
+          {curRun.mode === "live" && <span className="muted"> live</span>}
+        </div>
+      )}
       {!drag && project && !project.resolved && (
         <div className="overlay-note">
           {project.stale ? "The design has errors: showing the last version that worked." : "The design has errors, so there is nothing to show yet."}

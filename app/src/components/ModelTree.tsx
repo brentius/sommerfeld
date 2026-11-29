@@ -32,6 +32,7 @@ function ParamRow({ p }: { p: Project["params"][number] }) {
     const end = () => {
       setDrag(null);
       actions.endGroup();
+      actions.setInteracting(false);
     };
     window.addEventListener("pointerup", end, { once: true });
     return () => window.removeEventListener("pointerup", end);
@@ -52,7 +53,7 @@ function ParamRow({ p }: { p: Project["params"][number] }) {
           max={p.max!}
           step={(p.max! - p.min!) / 200}
           value={drag ?? p.value}
-          onPointerDown={() => setDrag(p.value)}
+          onPointerDown={() => (setDrag(p.value), actions.setInteracting(true))}
           onChange={(e) => {
             const v = Number(e.target.value);
             if (dragging) setDrag(v);
